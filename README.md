@@ -1,4 +1,4 @@
-# Solar System Explorer Mobile
+# Solar Explorer
 
 Start with the [phone and tablet controls and build guide](MOBILE.md). This copy uses Unity 6000.3.25f1 and keeps its own project settings, assets and scripts. The older screenshots and validation notes below also describe the desktop project that this version came from.
 

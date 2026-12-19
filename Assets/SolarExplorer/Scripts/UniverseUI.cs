@@ -47,7 +47,7 @@ namespace SolarExplorer
             Box("Atlas edge shading",root).gameObject.AddComponent<HudScrim>().raycastTarget=false;
             header=Box("Universe header",root);
             menuButton=ExplorerMenu.AddButton(theme,header,owner.Owner);
-            brand=theme.Label("SPACE  /  EXPLORER",header,20,Ink,true);
+            brand=theme.Label("SOLAR EXPLORER",header,20,Ink,true);
             brand.name="Brand";
             Views=new SolarViewButtons(theme,header,owner.Owner);
             location=theme.Label("",header,12,Accent);

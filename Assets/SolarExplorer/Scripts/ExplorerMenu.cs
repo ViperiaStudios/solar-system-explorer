@@ -30,16 +30,21 @@ namespace SolarExplorer
             var end=new Vector2(right,1);
             float width=compact?60:74;
             Place(button,top,top,new Vector2(0,portrait?-45:-59),new Vector2(width,portrait?0:-5));
-            brand.gameObject.SetActive(!compact);
-            brand.text="SPACE  /  EXPLORER";
-            brand.fontSize=18;
-            Place(brand.rectTransform,top,end,new Vector2(width+12,-26),new Vector2(-6,0));
+            brand.alignment=TextAnchor.MiddleLeft;
+            brand.text="SOLAR EXPLORER";
+            brand.fontSize=compact?14:18;
+            brand.resizeTextForBestFit=true;
+            brand.resizeTextMinSize=9;
+            brand.resizeTextMaxSize=brand.fontSize;
+            brand.horizontalOverflow=HorizontalWrapMode.Wrap;
+            brand.verticalOverflow=VerticalWrapMode.Truncate;
+            Place(brand.rectTransform,top,end,new Vector2(width+10,portrait?-20:-28),new Vector2(-6,portrait?0:-5));
             location.alignment=TextAnchor.MiddleLeft;
             location.resizeTextForBestFit=true;
             location.resizeTextMinSize=9;
             location.resizeTextMaxSize=compact?11:12;
             location.verticalOverflow=VerticalWrapMode.Truncate;
-            Place(location.rectTransform,top,end,new Vector2(width+10,portrait?-45:-59),new Vector2(-6,compact?0:-22));
+            Place(location.rectTransform,top,end,new Vector2(width+10,portrait?-45:-59),new Vector2(-6,portrait?-20:-28));
         }
 
         public void Initialize(SolarSystemBootstrap system)
@@ -57,7 +62,7 @@ namespace SolarExplorer
             panel=Box("Menu panel",root);
             theme.Surface(panel,Panel).Border=Accent;
             actions=Box("Actions",panel);
-            Title(theme,actions,"SPACE  /  EXPLORER");
+            Title(theme,actions,"SOLAR EXPLORER");
             var close=theme.Button("X",actions,Close);
             close.GetComponentInChildren<Text>().fontSize=22;
             Place(close.GetComponent<RectTransform>(),Vector2.one,Vector2.one,new Vector2(-62,-60),new Vector2(-14,-12));
@@ -84,15 +89,15 @@ namespace SolarExplorer
             Row(exit.GetComponent<RectTransform>(),271,323);
             confirmation=Box("Exit",panel);
 #if UNITY_IOS && !UNITY_EDITOR
-            Title(theme,confirmation,"LEAVE SPACE EXPLORER");
+            Title(theme,confirmation,"LEAVE SOLAR EXPLORER");
             const string message="Swipe up from the bottom edge to go to the Home Screen. If your device has a Home button, press it once.";
             Row(theme.Button("RETURN TO EXPLORER",confirmation,Close).GetComponent<RectTransform>(),271,323);
 #else
-            Title(theme,confirmation,"QUIT SPACE EXPLORER?");
+            Title(theme,confirmation,"QUIT SOLAR EXPLORER?");
 #if UNITY_ANDROID && !UNITY_EDITOR
             const string message="Leave the app and pause the music? You can return from your recent apps.";
 #else
-            const string message="Close Space Explorer and end this session?";
+            const string message="Close Solar Explorer and end this session?";
 #endif
             Row(theme.Button("CANCEL",confirmation,()=>Confirm(false)).GetComponent<RectTransform>(),211,263);
             Row(theme.Button("QUIT",confirmation,Quit,new Color(.24f,.078f,.049f,.95f)).GetComponent<RectTransform>(),271,323);

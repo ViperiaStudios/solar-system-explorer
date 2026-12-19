@@ -47,7 +47,7 @@ namespace SolarExplorer
             interactionGroup=root.gameObject.AddComponent<CanvasGroup>();
             header=Box("Header",root);
             menuButton=ExplorerMenu.AddButton(theme,header,owner);
-            brand=theme.Label("S P A C E  /  E X P L O R E R",header,23,Ink,true);
+            brand=theme.Label("SOLAR EXPLORER",header,23,Ink,true);
             locationText=theme.Label("OUR SOLAR SYSTEM",header,12,Accent);
             Views=new SolarViewButtons(theme,header,owner);
             controls=Box("View controls",header); Row(controls,5,true);

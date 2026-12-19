@@ -1,4 +1,4 @@
-# Solar System Explorer Mobile
+# Solar Explorer
 
 This is the separate phone and tablet project. The desktop project remains in its original folder. Changes in one copy do not automatically update the other.
 

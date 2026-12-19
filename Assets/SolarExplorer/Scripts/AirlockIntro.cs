@@ -10,7 +10,7 @@ namespace SolarExplorer
         private SolarSystemBootstrap owner;
         private Material doors;
         private CanvasGroup title, hud;
-        private Text space, explorer;
+        private Text solar, explorer;
         private float elapsed;
         private int width, height;
         private const float Duration=3.95f;
@@ -20,7 +20,7 @@ namespace SolarExplorer
             var texture=Resources.Load<Texture2D>("AirlockDoors");
             var shader=Resources.Load<Shader>("Airlock");
             if(!texture || !shader || !shader.isSupported) return null;
-            var root=new GameObject("Space Explorer airlock",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
+            var root=new GameObject("Solar Explorer airlock",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
             root.transform.SetParent(owner.transform,false);
             var canvas=root.GetComponent<Canvas>();
             canvas.renderMode=RenderMode.ScreenSpaceOverlay;
@@ -36,7 +36,7 @@ namespace SolarExplorer
             var logo=InterfaceTheme.Box("Mission insignia",root.transform);
             intro.title=logo.gameObject.AddComponent<CanvasGroup>();
             var theme=new InterfaceTheme();
-            intro.space=Word(theme,logo,"S  P  A  C  E",InterfaceTheme.Accent);
+            intro.solar=Word(theme,logo,"S  O  L  A  R",InterfaceTheme.Accent);
             intro.explorer=Word(theme,logo,"E X P L O R E R",InterfaceTheme.Ink);
             intro.Draw(0,Screen.width,Screen.height);
             return intro;
@@ -70,9 +70,9 @@ namespace SolarExplorer
                 width=w; height=h;
                 doors.SetFloat("_Aspect",w/(float)Mathf.Max(1,h));
                 float unit=Mathf.Min(h,w*1.5f);
-                space.fontSize=Mathf.RoundToInt(unit*.049f);
+                solar.fontSize=Mathf.RoundToInt(unit*.049f);
                 explorer.fontSize=Mathf.RoundToInt(unit*.082f);
-                space.rectTransform.anchoredPosition=Vector2.up*(unit*.035f);
+                solar.rectTransform.anchoredPosition=Vector2.up*(unit*.035f);
                 explorer.rectTransform.anchoredPosition=Vector2.down*(unit*.041f);
             }
             float opacity=Ease(.08f,.56f,t)*(1-Ease(1.42f,1.93f,t));
