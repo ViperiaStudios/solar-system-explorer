@@ -21,6 +21,12 @@ namespace SolarExplorer.Editor
         public static void Validate()
         {
             var catalog = PlanetCatalog.Load();
+            var music = Resources.LoadAll<AudioClip>(ExplorerMusic.Folder);
+            Require(music.Length == 6 && music.Select(clip => clip.name).Distinct().Count() == 6,
+                "The Nocturnal Mod playlist needs all six tracks.");
+            foreach (var clip in music)
+                Require(clip.samples > 0 && clip.frequency > 0 && clip.loadType == AudioClipLoadType.Streaming,
+                    "Invalid or non-streaming music track: " + clip.name);
             var expected = new[] { "Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune" };
             Require(catalog.planets.Select(p=>p.name).SequenceEqual(expected), "Planet order is incorrect.");
             for (int i=0;i<catalog.planets.Length;i++)
@@ -38,7 +44,7 @@ namespace SolarExplorer.Editor
                 Require(Uri.TryCreate(body.sourceUrl,UriKind.Absolute,out var source) && source.Scheme=="https" && source.Host=="science.nasa.gov","Unexpected article source.");
             }
             Require(catalog.sun.statistics!=null && catalog.sun.statistics.Length==4,"Sun needs its own statistics.");
-            foreach(var name in new[] { "PlanetSurface","SpaceUnlit","SunGlow","PlanetRings","GalaxySky","Atmosphere","EarthClouds","OrbitGlow","AsteroidSurface","CinematicBloom","SolarFilament","StarGlint","GalaxyDisk","GalaxyStars","ExoplanetSurface" })
+            foreach(var name in new[] { "PlanetSurface","SpaceUnlit","SunGlow","PlanetRings","GalaxySky","Atmosphere","EarthClouds","OrbitGlow","FlightTrail","AsteroidSurface","CinematicBloom","SolarFilament","StarGlint","GalaxyDisk","GalaxyStars","ExoplanetSurface" })
             {
                 var shader=Resources.Load<Shader>(name);
                 Require(shader!=null,"Missing shader: "+name);
@@ -60,7 +66,7 @@ namespace SolarExplorer.Editor
                 Require(entry.sections!=null && entry.sections.Length>=2 && !string.IsNullOrWhiteSpace(entry.summary),"Incomplete atlas article.");
                 Require(Uri.TryCreate(entry.sourceUrl,UriKind.Absolute,out var url) && url.Scheme=="https" && url.Host=="science.nasa.gov","Unexpected atlas source URL.");
             }
-            Debug.Log("SOLAR_VALIDATION_PASSED: solar and universe catalogs, shaders, scene asset and build list.");
+            Debug.Log("SOLAR_VALIDATION_PASSED: music, solar and universe catalogs, shaders, scene asset and build list.");
         }
 
         private static void Require(bool condition,string message)

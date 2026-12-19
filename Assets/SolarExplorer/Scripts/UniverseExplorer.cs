@@ -29,6 +29,8 @@ namespace SolarExplorer
         private Action pending;
         private float travelTime;
         private bool swapped;
+        private bool fromGalaxy;
+        public bool FlightFromGalaxy => Owner.Flight.Active && fromGalaxy;
         public bool AutomaticTravel { get; set; }=true;
 
         public void Initialize(SolarSystemBootstrap owner,Camera camera)
@@ -39,9 +41,9 @@ namespace SolarExplorer
             UI=gameObject.AddComponent<UniverseUI>(); UI.Initialize(this,camera);
         }
 
-        public void OpenMilkyWay() => Navigate(UniverseView.MilkyWay,"milky-way",true);
+        public void OpenMilkyWay() => Navigate(UniverseView.MilkyWay,"milky-way",View!=UniverseView.LocalGroup && View!=UniverseView.Galaxy);
         public void OpenLocalGroup() => Navigate(UniverseView.LocalGroup,"local-group",true);
-        public void OpenNeighborhood() => Navigate(UniverseView.Neighborhood,"neighborhood",false);
+        public void OpenNeighborhood() => Navigate(UniverseView.Neighborhood,"neighborhood",InStarSystem || View==UniverseView.SolarSystem);
         public void OpenGalaxy(string id)
         {
             if(Array.Find(Catalog.galaxies,item=>item.id==id)==null) return;
@@ -53,18 +55,33 @@ namespace SolarExplorer
             if(Array.Find(Catalog.systems,item=>item.article.id==id)==null) return;
             Navigate(UniverseView.StarSystem,id,false);
         }
-        public void Home() { if(View!=UniverseView.SolarSystem) Navigate(UniverseView.SolarSystem,"solar",false); }
+        public void Home() { if(View!=UniverseView.SolarSystem || Owner.Flight.Active) Navigate(UniverseView.SolarSystem,"solar",false); }
+        public void ChooseSolarView(bool modern)
+        {
+            if(Owner.InteractionLocked || (View!=UniverseView.SolarSystem && View!=UniverseView.MilkyWay)) return;
+            if(modern==Owner.Flight.Active) return;
+            if(modern)
+            {
+                fromGalaxy=View==UniverseView.MilkyWay;
+                Navigate(UniverseView.SolarSystem,"solar-flight",false);
+            }
+            else if(fromGalaxy) OpenMilkyWay();
+            else Home();
+        }
 
         public void Back()
         {
             if(Owner.InteractionLocked) return;
             switch(View)
             {
+                case UniverseView.SolarSystem:
+                    if(Owner.SelectedIndex>=0) Owner.Overview(); else OpenNeighborhood();
+                    break;
                 case UniverseView.Planet: ShowSystemOverview(); break;
                 case UniverseView.StarSystem: OpenNeighborhood(); break;
-                case UniverseView.Neighborhood: OpenMilkyWay(); break;
+                case UniverseView.Neighborhood:
                 case UniverseView.Galaxy: case UniverseView.MilkyWay: OpenLocalGroup(); break;
-                case UniverseView.LocalGroup: Home(); break;
+                case UniverseView.LocalGroup: break;
             }
         }
 
@@ -86,6 +103,7 @@ namespace SolarExplorer
         public void SelectAt(Vector2 point)
         {
             if(Owner.InteractionLocked || CurrentScene==null || ExplorerInput.OverInterface(point)) return;
+            if(UI.TrySelectLabel(point)) return;
             if(Physics.Raycast(cameraView.ScreenPointToRay(point),out var hit,cameraView.farClipPlane))
             {
                 var target=hit.collider.GetComponentInParent<AtlasTarget>();
@@ -104,7 +122,7 @@ namespace SolarExplorer
 
         private void Navigate(UniverseView destination,string id,bool outward)
         {
-            if(Owner.InteractionLocked) return;
+            if(Owner.InteractionLocked || (View==destination && SelectedId==id)) return;
             IsCrossing=true; swapped=false; travelTime=0;
             pending=()=>ApplyDestination(destination,id,outward);
             UI.BeginCrossing(); Owner.CameraRig.BeginScaleDeparture();
@@ -119,12 +137,14 @@ namespace SolarExplorer
         {
             if(CurrentScene!=null) CurrentScene.Root.SetActive(false);
             CurrentScene=null; View=destination; SelectedId=id;
+            Owner.SetFlight(destination==UniverseView.SolarSystem && id=="solar-flight");
             if(destination==UniverseView.SolarSystem)
             {
                 UI.SetHUDVisible(false); Owner.RestoreSolarOverview(); return;
             }
             Owner.SolarWorld.SetActive(false); Owner.Interface.Canvas.gameObject.SetActive(false);
-            cameraView.clearFlags=CameraClearFlags.SolidColor;
+            cameraView.clearFlags=destination==UniverseView.StarSystem || destination==UniverseView.Neighborhood
+                ?CameraClearFlags.Skybox:CameraClearFlags.SolidColor;
             cameraView.farClipPlane=5000;
             cameraView.backgroundColor=new Color(0.0015f,0.003f,0.009f);
             string key=destination==UniverseView.Galaxy || destination==UniverseView.MilkyWay?"galaxy:"+id:id;
@@ -170,8 +190,8 @@ namespace SolarExplorer
             }
             else if(View==UniverseView.Neighborhood)
             {
-                article=Catalog.neighborhood; primary="EXPLORE TRAPPIST-1"; action=()=>OpenSystem("trappist-1");
-                destinations.Add(new AtlasNavigation("solar","SOLAR SYSTEM"));
+                article=Catalog.neighborhood; primary="VIEW THE MILKY WAY"; action=OpenMilkyWay;
+                destinations.Add(new AtlasNavigation("solar","OUR SOLAR SYSTEM"));
                 destinations.Add(new AtlasNavigation("proxima-centauri","PROXIMA CENTAURI"));
                 destinations.Add(new AtlasNavigation("trappist-1","TRAPPIST-1"));
             }
@@ -180,17 +200,22 @@ namespace SolarExplorer
                 var system=Array.Find(Catalog.systems,item=>item.article.id==SystemId);
                 var planet=Array.Find(system.planets,item=>item.article.id==SelectedId);
                 article=planet!=null?planet.article:system.article;
-                primary=View==UniverseView.Planet?"RESET VIEW":"NEARBY STARS";
-                action=View==UniverseView.Planet?(Action)Owner.CameraRig.ResetView:OpenNeighborhood;
-                destinations.Add(new AtlasNavigation(system.article.id,"STAR"));
-                foreach(var world in system.planets) destinations.Add(new AtlasNavigation(world.article.id,world.article.name.Replace("TRAPPIST-1 ","" ).ToUpperInvariant()));
+                primary=View==UniverseView.Planet?"VIEW ENTIRE SYSTEM":"EXPLORE "+system.planets[0].article.name.ToUpperInvariant();
+                action=View==UniverseView.Planet?(Action)ShowSystemOverview:()=>Select(system.planets[0].article.id);
+                destinations.Add(new AtlasNavigation(system.article.id,system.article.name.ToUpperInvariant()+" (STAR)"));
+                foreach(var world in system.planets) destinations.Add(new AtlasNavigation(world.article.id,world.article.name.ToUpperInvariant()));
             }
             else
             {
                 article=Array.Find(Catalog.galaxies,item=>item.id==SelectedId);
                 bool milky=View==UniverseView.MilkyWay;
-                primary=milky?"EXPLORE NEARBY STARS":"VIEW LOCAL GROUP"; action=milky?(Action)OpenNeighborhood:OpenLocalGroup;
-                if(milky) { destinations.Add(new AtlasNavigation("neighborhood","NEARBY STARS")); destinations.Add(new AtlasNavigation("solar","SOLAR SYSTEM")); destinations.Add(new AtlasNavigation("local-group","LOCAL GROUP")); }
+                primary=milky?"EXPLORE THE SOLAR NEIGHBORHOOD":"VIEW NEARBY GALAXIES"; action=milky?(Action)OpenNeighborhood:OpenLocalGroup;
+                if(milky)
+                {
+                    destinations.Add(new AtlasNavigation("neighborhood","SOLAR NEIGHBORHOOD"));
+                    foreach(var system in Catalog.systems)
+                        destinations.Add(new AtlasNavigation(system.article.id,system.article.name.ToUpperInvariant()));
+                }
                 else foreach(var galaxy in Catalog.galaxies) destinations.Add(new AtlasNavigation(galaxy.id,ShortGalaxy(galaxy.id)));
             }
             UI.Show(article,primary,action,destinations);
@@ -199,7 +224,7 @@ namespace SolarExplorer
         public string LabelFor(string id)
         {
             if(id=="neighborhood") return "SOLAR NEIGHBORHOOD";
-            if(id=="solar") return "SOLAR SYSTEM";
+            if(id=="solar") return "OUR SOLAR SYSTEM";
             if(id=="proxima-centauri") return "PROXIMA CENTAURI";
             if(id=="trappist-1") return "TRAPPIST-1";
             var galaxy=Array.Find(Catalog.galaxies,item=>item.id==id);

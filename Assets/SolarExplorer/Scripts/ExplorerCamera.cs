@@ -18,7 +18,7 @@ namespace SolarExplorer
         private float overviewYaw = 0, overviewPitch = SolarLayout.OverviewPitch, overviewZoom = 1;
         private float elapsed, duration;
         public bool Portrait => view != null && view.aspect < 1.2f;
-        public float Zoom => Target != null || MapMode ? zoom : overviewZoom;
+        public float Zoom => Target != null || MapMode || system.Flight.Active ? zoom : overviewZoom;
         public Vector2 FocusViewport => Portrait ? new Vector2(0.5f,0.66f) : new Vector2(0.33f,0.5f);
         private Pose current, departure;
         private readonly System.Collections.Generic.List<Vector3> framingPoints=new System.Collections.Generic.List<Vector3>(128);
@@ -49,8 +49,8 @@ namespace SolarExplorer
         private void DefaultFocusPose()
         {
             var planet = Target;
-            Vector3 awayFromSun = planet.transform.position.normalized;
-            yaw = Mathf.Atan2(awayFromSun.x, awayFromSun.z) * Mathf.Rad2Deg - 24;
+            Vector3 awayFromSun = planet.transform.localPosition.normalized;
+            yaw = system.Flight.Active ? -24 : Mathf.Atan2(awayFromSun.x, awayFromSun.z) * Mathf.Rad2Deg - 24;
             if(planet.Index==5) yaw=SaturnYaw;
             pitch = planet.Index == 5 ? SaturnPitch : 52;
             zoom = 1;
@@ -60,6 +60,7 @@ namespace SolarExplorer
         {
             if(IsTransitioning || (system!=null && system.InteractionLocked)) return;
             if(MapMode) { yaw=mapYaw; pitch=mapPitch; zoom=1; BeginTravel(0.75f); return; }
+            if(Target==null && system.Flight.Active) { yaw=pitch=0; zoom=1; BeginTravel(.75f); return; }
             if(Target==null) return;
             DefaultFocusPose();
             BeginTravel(0.75f);
@@ -69,6 +70,7 @@ namespace SolarExplorer
         {
             if (Target == null) return;
             Target = null;
+            if(system.Flight.Active) { yaw=pitch=0; zoom=1; }
             // Preserve the user's previous system angle and zoom.
             BeginTravel(1.8f);
         }
@@ -104,15 +106,31 @@ namespace SolarExplorer
 
         public void Orbit(Vector2 deltaDegrees)
         {
-            if(IsTransitioning || (system!=null && system.InteractionLocked) || (!MapMode && Target==null)) return;
+            if(IsTransitioning || (system!=null && system.InteractionLocked)) return;
+            if(!MapMode && Target==null)
+            {
+                if(system.Flight.Active) { yaw+=deltaDegrees.x; pitch=Mathf.Clamp(pitch-deltaDegrees.y,-31,36); }
+                return;
+            }
             yaw+=deltaDegrees.x; pitch=Mathf.Clamp(pitch-deltaDegrees.y,MapMode && !mapPlanet?12:-85,85);
+        }
+
+        public void ResetOverviewZoom() => overviewZoom=1;
+
+        public void Pinch(float ratio)
+        {
+            if(system.InteractionLocked || ratio<=0 || float.IsNaN(ratio) || float.IsInfinity(ratio)) return;
+            if(!MapMode && Target==null && !system.Flight.Active)
+                overviewZoom=Mathf.Clamp(overviewZoom/ratio,.68f,1.4f);
+            else ZoomBy(ratio);
         }
 
         public void ZoomBy(float ratio)
         {
-            if(IsTransitioning || (system!=null && system.InteractionLocked) || (!MapMode && Target==null)) return;
+            if(IsTransitioning || (system!=null && system.InteractionLocked) || (!MapMode && Target==null && !system.Flight.Active)) return;
             if (ratio <= 0 || float.IsNaN(ratio) || float.IsInfinity(ratio)) return;
-            zoom=Mathf.Clamp(zoom/ratio,MapMode && !mapPlanet?0.55f:0.35f,MapMode && !mapPlanet?1.6f:1);
+            bool wide=MapMode?!mapPlanet:Target==null;
+            zoom=Mathf.Clamp(zoom/ratio,wide?.55f:.35f,wide?1.6f:1);
         }
 
         public void BeginScaleDeparture()
@@ -136,6 +154,7 @@ namespace SolarExplorer
         public void RevealSolarSystem()
         {
             MapMode=false; scaleDeparture=false; Target=null;
+            yaw=pitch=0; zoom=1;
             current=Destination(); current.distance*=1.6f; ApplyPose(); BeginTravel(1.25f);
         }
 
@@ -154,9 +173,14 @@ namespace SolarExplorer
                 // Lift the orbit over the ecliptic during travel so inner-planet
                 // approaches clear the Sun while the framing pivot stays stable.
                 float arc = Mathf.Sin(t*Mathf.PI);
-                current.rotation *= Quaternion.Euler(32*arc*arc,0,0);
+                float lift=system.Flight.Active && Target==null ? 4 : 32;
+                current.rotation *= Quaternion.Euler(lift*arc*arc,0,0);
             }
-            else current = Blend(current, destination, 1-Mathf.Exp(-12*Mathf.Max(0,deltaTime)));
+            else
+            {
+                current = Blend(current, destination, 1-Mathf.Exp(-12*Mathf.Max(0,deltaTime)));
+                if(!MapMode && system.Flight.Active && Target!=null) current.pivot=destination.pivot;
+            }
             ApplyPose();
         }
 
@@ -182,7 +206,7 @@ namespace SolarExplorer
             {
                 position=AvoidSphere(position,Vector3.zero,SolarLayout.SunRadius+0.5f);
                 if(system!=null && system.Planets!=null)
-                    foreach(var body in system.Planets) position=AvoidSphere(position,body.transform.position,body.Data.visualRadius+0.4f);
+                    foreach(var body in system.Planets) position=AvoidSphere(position,body.transform.localPosition,body.ViewRadius+0.4f);
             }
             else if(system!=null && system.Universe!=null && system.Universe.InStarSystem && system.Universe.CurrentScene!=null)
             {
@@ -192,6 +216,8 @@ namespace SolarExplorer
             // The off-axis pivot is projected into the free region beside/above the article.
             Quaternion rotation=Quaternion.LookRotation(current.pivot-position,current.rotation*Vector3.up)
                 *Quaternion.FromToRotation(Vector3.forward,new Vector3(frameTangent,verticalTangent,1));
+            // Blend camera poses in the Sun's frame, then follow the whole system.
+            if(system!=null && system.Flight.Active) position+=system.SolarWorld.transform.position;
             transform.SetPositionAndRotation(position,rotation);
             system?.Interface?.RefreshInteractionState();
         }
@@ -217,12 +243,25 @@ namespace SolarExplorer
             }
             if (Target == null)
             {
+                if(system.Flight.Active)
+                {
+                    float time=system.Flight.CameraPhase;
+                    float trackingPitch=46+pitch+3*Mathf.Sin(time*3);
+                    float roll=Portrait?26:67;
+                    Quaternion tracking=Quaternion.Euler(trackingPitch,yaw+6*Mathf.Sin(time*2),roll);
+                    var pivot=Vector3.down*(Portrait?45:96);
+                    if(view.aspect>1.95f) pivot+=tracking*Vector3.down*18;
+                    float framing=system.Flight.CameraDistance(tracking,pivot,tangent,view.aspect,system.Interface.FlightViewport);
+                    return new Pose {pivot=pivot,rotation=tracking,distance=framing*zoom,frame=0};
+                }
                 Quaternion rotation = Quaternion.Euler(overviewPitch,overviewYaw,0);
                 // The cinematic view is composed to the approved image, not fitted to
                 // the complete orbital disk. Top view remains a full-system inspection.
+                // Leave room for the two control bars on a short, wide phone.
+                float clearance=system.Interface==null?1:system.Interface.OverviewClearance;
                 if(!IsOverhead)
                     return new Pose { pivot=SolarLayout.OverviewPivot, rotation=rotation,
-                        distance=SolarLayout.OverviewDistance*Mathf.Max(1,1.72f/view.aspect)*overviewZoom, frame=0 };
+                        distance=SolarLayout.OverviewDistance*Mathf.Max(clearance,1.72f/view.aspect)*overviewZoom, frame=0 };
                 Quaternion inverse = Quaternion.Inverse(rotation);
                 // Fit the actual worlds, not the full outer orbital paths. The outer
                 // arcs deliberately extend beyond the screen like the approved mockup.
@@ -251,13 +290,17 @@ namespace SolarExplorer
                 }
                 // Place the world composition above the navigation, leaving breathing room below.
                 center.y-=distance*tangent*0.13f;
-                return new Pose { pivot=rotation*center,rotation=rotation,distance=distance*overviewZoom,frame=0 };
+                return new Pose { pivot=rotation*center,rotation=rotation,distance=distance*overviewZoom*clearance,frame=0 };
             }
-            float bounds = Target.Data.visualRadius*1.15f;
+            float bounds = Target.ViewRadius*1.15f;
             float focusDistance=Target.Index==5?SaturnFocusDistance(tangent):
                 bounds/(tangent*(Portrait?Mathf.Min(0.27f,view.aspect*0.82f):Mathf.Min(0.56f,Mathf.Max(0.2f,view.aspect*0.42f))));
+            var focusPosition=Target.transform.localPosition;
+            float heading=yaw;
+            if(system.Flight.Active && Target.Index!=5 && Target.Index!=SolarSystemBootstrap.SunIndex)
+                heading+=Mathf.Atan2(focusPosition.x,focusPosition.z)*Mathf.Rad2Deg;
             return new Pose {
-                pivot=Target.transform.position,rotation=Quaternion.Euler(pitch,yaw,0),frame=0.34f,
+                pivot=focusPosition,rotation=Quaternion.Euler(pitch,heading,0),frame=0.34f,
                 distance=focusDistance*zoom
             };
         }
@@ -268,7 +311,7 @@ namespace SolarExplorer
             // Use the arrival angle even during orbit, so rotation never changes zoom.
             Quaternion inverse=Quaternion.Inverse(Quaternion.Euler(SaturnPitch,SaturnYaw,0));
             var points=framingPoints; points.Clear();
-            float radius=Target.Data.visualRadius;
+            float radius=Target.ViewRadius;
             AddSphereBounds(points,Quaternion.identity,Vector3.zero,radius*1.04f);
             for(int i=0;i<64;i++)
             {

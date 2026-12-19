@@ -15,6 +15,11 @@ namespace SolarExplorer
         private int hoveredPlanet=2;
         private float ambientTime;
         private Material debrisMaterial;
+        private Material glints;
+        private GameObject belt;
+        private bool flight;
+        private static readonly int sunPosition=Shader.PropertyToID("_SunPosition");
+        private readonly List<Material> litSurfaces=new List<Material>();
         private SolarActivity solarActivity;
         public float OrbitOpacity { get; private set; } = 1;
         public static readonly string[] TextureNames = { "8k_mercury", "4k_venus_atmosphere", "8k_earth_daymap", "8k_mars", "8k_jupiter", "8k_saturn", "2k_uranus", "2k_neptune", "8k_sun" };
@@ -171,11 +176,33 @@ namespace SolarExplorer
             showOrbits=visible;
         }
 
+        public void SetFlight(bool active)
+        {
+            flight=active;
+            foreach(var guide in orbits) guide.SetActive(!active);
+            belt.SetActive(!active);
+            galaxySky.SetFloat("_Flight",active?1:0);
+            glints.SetFloat("_Flight",active?1:0);
+            // Draw the nearby moving stars after the distant photographic sky.
+            glints.renderQueue=active?(int)UnityEngine.Rendering.RenderQueue.Transparent-10:-1;
+            if(litSurfaces.Count==0)
+                foreach(var item in owned)
+                    if(item is Material material && material.HasProperty(sunPosition)) litSurfaces.Add(material);
+            TrackSun(Vector3.zero);
+        }
+
+        public void TrackSun(Vector3 position)
+        {
+            foreach(var material in litSurfaces) material.SetVector(sunPosition,position);
+            glints.SetFloat("_Travel",position.y);
+        }
+
         public void SetOverviewVisibility(float visibility)
         {
             OrbitOpacity=showOrbits?visibility:0;
             foreach(var resource in owned)
                 if(resource is Material material && material.HasProperty("_Overview")) material.SetFloat("_Overview",visibility);
+            if(flight) return;
             for(int i=0;i<orbits.Count;i++)
             {
                 var material=orbits[i].GetComponent<LineRenderer>().sharedMaterial;
@@ -259,7 +286,7 @@ namespace SolarExplorer
             mesh.SetUVs(0,centers); mesh.SetUVs(1,spins);
             // Cover the entire animated orbit, so moving rocks aren't culled at their original bounds.
             mesh.bounds=new Bounds(Vector3.zero,new Vector3(boundRadius*2,boundHeight*2,boundRadius*2*SolarLayout.DepthCompression));
-            var belt=new GameObject("Asteroid belt",typeof(MeshFilter),typeof(MeshRenderer)); belt.transform.SetParent(parent,false);
+            belt=new GameObject("Asteroid belt",typeof(MeshFilter),typeof(MeshRenderer)); belt.transform.SetParent(parent,false);
             belt.GetComponent<MeshFilter>().sharedMesh=mesh;
             debrisMaterial=new Material(Resources.Load<Shader>("AsteroidSurface")); owned.Add(debrisMaterial);
             belt.GetComponent<MeshRenderer>().sharedMaterial=debrisMaterial;
@@ -321,7 +348,7 @@ namespace SolarExplorer
             ring.GetComponent<MeshFilter>().sharedMesh = mesh;
             var ringMaterial=new Material(Resources.Load<Shader>("PlanetRings")); owned.Add(ringMaterial);
             ringMaterial.SetTexture("_MainTex",Resources.Load<Texture2D>("Textures/8k_saturn_ring_alpha"));
-            ringMaterial.SetVector("_Center",parent.position); ringMaterial.SetFloat("_Radius",radius);
+            ringMaterial.SetFloat("_Radius",radius);
             ring.GetComponent<MeshRenderer>().sharedMaterial=ringMaterial;
         }
 
@@ -335,6 +362,7 @@ namespace SolarExplorer
             var vertices = new List<Vector3>();
             var colors = new List<Color>();
             var starUVs = new List<Vector2>();
+            var starCenters = new List<Vector3>();
             var triangles = new List<int>();
             for (int i = 0; i < 1800; i++)
             {
@@ -353,18 +381,20 @@ namespace SolarExplorer
                 vertices.Add(center+right*size-up*size);
                 vertices.Add(center+right*size+up*size);
                 vertices.Add(center-right*size+up*size);
-                for(int v=0;v<4;v++) colors.Add(color);
+                for(int v=0;v<4;v++) { colors.Add(color); starCenters.Add(center); }
                 starUVs.Add(Vector2.zero); starUVs.Add(Vector2.right); starUVs.Add(Vector2.one); starUVs.Add(Vector2.up);
                 triangles.AddRange(new[]{start,start+1,start+2,start,start+2,start+3});
             }
             var mesh = new Mesh { name = "Seeded starfield" };
-            mesh.SetVertices(vertices); mesh.SetColors(colors); mesh.SetUVs(0,starUVs); mesh.SetTriangles(triangles,0); mesh.RecalculateBounds();
+            mesh.SetVertices(vertices); mesh.SetColors(colors);
+            mesh.SetUVs(0,starUVs); mesh.SetUVs(1,starCenters);
+            mesh.SetTriangles(triangles,0); mesh.RecalculateBounds();
             owned.Add(mesh);
             var stars = new GameObject("Starfield", typeof(MeshFilter), typeof(MeshRenderer));
             stars.transform.SetParent(parent, false);
             stars.GetComponent<MeshFilter>().sharedMesh = mesh;
-            var starMaterial=new Material(Resources.Load<Shader>("StarGlint")); owned.Add(starMaterial);
-            stars.GetComponent<MeshRenderer>().sharedMaterial = starMaterial;
+            glints=new Material(Resources.Load<Shader>("StarGlint")); owned.Add(glints);
+            stars.GetComponent<MeshRenderer>().sharedMaterial = glints;
         }
 
         public void Dispose()

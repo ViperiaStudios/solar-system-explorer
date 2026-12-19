@@ -8,6 +8,7 @@ namespace SolarExplorer
         public int Index { get; private set; }
         public bool Rotating { get; set; } = true;
         public Transform Surface { get; private set; }
+        public float ViewRadius => Index==SolarSystemBootstrap.SunIndex ? SolarLayout.SunRadius : Data.visualRadius*transform.localScale.x;
 
         public void Initialize(PlanetData data, int index, Transform surface)
         {

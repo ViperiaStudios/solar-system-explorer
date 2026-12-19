@@ -11,7 +11,7 @@ namespace SolarExplorer
         private SolarSystemBootstrap explorer;
         private Camera view;
         private InterfaceTheme theme;
-        private RectTransform canvasRect,root,header,controls,dock,navContent,detailContent,reticle;
+        private RectTransform canvasRect,root,header,controls,dock,navContent,detailContent,reticle,menuButton;
         private Text brand,locationText,hint,footer,pauseText,motionText,viewText,pathsText;
         private RectTransform[] labels;
         private ScrollRect navigationScroll;
@@ -29,8 +29,11 @@ namespace SolarExplorer
         public Button SourceButton { get; private set; }
         public Button[] NavigationButtons { get; private set; }
         public Button GalaxyButton { get; private set; }
+        public SolarViewButtons Views { get; private set; }
+        public Rect FlightViewport { get; private set; }=new Rect(.04f,.13f,.92f,.76f);
         public bool AutomaticLayout { get; set; } = true;
         public bool IsPortrait { get; private set; }
+        public float OverviewClearance { get; private set; }=1;
 
         public void Initialize(SolarSystemBootstrap owner,Camera camera)
         {
@@ -43,22 +46,27 @@ namespace SolarExplorer
             root=Box("Safe area",canvasRect);
             interactionGroup=root.gameObject.AddComponent<CanvasGroup>();
             header=Box("Header",root);
-            brand=theme.Label("S O L A R  /  E X P L O R E R",header,23,Ink,true);
-            locationText=theme.Label("OPEN SPACE / HIGH OVERVIEW",header,12,Accent);
+            menuButton=ExplorerMenu.AddButton(theme,header,owner);
+            brand=theme.Label("S P A C E  /  E X P L O R E R",header,23,Ink,true);
+            locationText=theme.Label("OUR SOLAR SYSTEM",header,12,Accent);
+            Views=new SolarViewButtons(theme,header,owner);
             controls=Box("View controls",header); Row(controls,5,true);
-            theme.Button("SYSTEM",controls,explorer.Overview);
+            theme.Button("ZOOM OUT",controls,()=>explorer.Universe.Back());
             viewText=theme.Button("TOP VIEW",controls,explorer.ToggleView).GetComponentInChildren<Text>();
             pathsText=theme.Button("ORBITS ON",controls,explorer.ToggleOrbits).GetComponentInChildren<Text>();
             pauseText=theme.Button("PAUSE",controls,explorer.TogglePause).GetComponentInChildren<Text>();
             motionText=theme.Button("SMOOTH",controls,explorer.ToggleMotion).GetComponentInChildren<Text>();
-            GalaxyButton=theme.Button("GALAXY",controls,()=>explorer.Universe.OpenMilkyWay());
+            GalaxyButton=theme.Button("MILKY WAY",controls,()=>{
+                if(explorer.Universe.FlightFromGalaxy) explorer.Universe.Home();
+                else explorer.Universe.OpenMilkyWay();
+            });
             foreach(var label in controls.GetComponentsInChildren<Text>()) label.fontSize=12;
             BuildDetails(); BuildNavigation();
             reticle=Box("Planet targeting frame",root); reticle.anchorMin=reticle.anchorMax=Vector2.one*0.5f;
             reticle.gameObject.AddComponent<HudReticle>().raycastTarget=false; reticle.SetAsFirstSibling();
             hint=theme.Label("",root,12,Muted);
             footer=theme.Label("MAPS: SOLAR SYSTEM SCOPE / SKY: ESO/S. Brunier · CC BY 4.0",root,10,Muted);
-            ApplyLayout(Screen.width,Screen.height,Screen.safeArea,Application.isMobilePlatform || Input.touchSupported);
+            ApplyLayout(Screen.width,Screen.height,Screen.safeArea,SolarSystemBootstrap.TouchLayout);
             ShowOverview();
         }
 
@@ -100,6 +108,8 @@ namespace SolarExplorer
             {
                 int index=i;
                 var label=theme.Button(explorer.Bodies[i].Data.name,root,()=>explorer.SelectPlanet(index),Color.clear);
+                // Let a pinch or two-finger tap start on a floating name as well as on the sky.
+                label.targetGraphic.raycastTarget=false;
                 label.GetComponent<HudPanel>().Border=Color.clear;
                 label.gameObject.AddComponent<PlanetHover>().Initialize(explorer,index);
                 labels[i]=label.GetComponent<RectTransform>(); labels[i].anchorMin=labels[i].anchorMax=Vector2.one*0.5f;
@@ -129,6 +139,18 @@ namespace SolarExplorer
             Details.SetAsLastSibling();
         }
 
+        public bool TrySelectLabel(Vector2 point)
+        {
+            for(int i=0;i<labels.Length;i++)
+            {
+                if(!labels[i].gameObject.activeInHierarchy ||
+                   !RectTransformUtility.RectangleContainsScreenPoint(labels[i],point,Canvas.worldCamera)) continue;
+                explorer.SelectPlanet(i);
+                return true;
+            }
+            return false;
+        }
+
         public void ApplyLayout(int width,int height,Rect safe,bool touch)
         {
             lastWidth=width; lastHeight=height; lastSafe=safe; touchLayout=touch;
@@ -136,18 +158,20 @@ namespace SolarExplorer
             float logicalWidth=IsPortrait?((float)width/height<0.65f?430:768):(touch?((float)width/height>1.9f?width*430f/height:1024):1440);
             Canvas.scaleFactor=width/logicalWidth;
             safeViewport=new Rect(safe.x/width,safe.y/height,safe.width/width,safe.height/height);
+            float unit=Canvas.scaleFactor/height;
+            FlightViewport=Rect.MinMaxRect(Mathf.Min(.3f,safeViewport.xMin+.035f),
+                Mathf.Min(.35f,safeViewport.yMin+96*unit),
+                Mathf.Max(.7f,safeViewport.xMax-.035f),
+                Mathf.Max(.65f,safeViewport.yMax-(IsPortrait?147:86)*unit));
             root.anchorMin=safeViewport.min; root.anchorMax=safeViewport.max; root.offsetMin=root.offsetMax=Vector2.zero;
+            OverviewClearance=touch && !IsPortrait?Mathf.Clamp(.76f/FlightViewport.height,1,1.55f):1;
             float margin=touch || IsPortrait?12:36;
             Place(header,new Vector2(0,1),Vector2.one,new Vector2(margin,IsPortrait?-110:-76),new Vector2(-margin,-12));
-            brand.fontSize=IsPortrait?18:23;
-            Place(brand.rectTransform,new Vector2(0,1),Vector2.one,new Vector2(0,-27),new Vector2(0,0));
-            Place(locationText.rectTransform,new Vector2(0,1),Vector2.one,new Vector2(0,-46),new Vector2(0,-29));
+            bool compact=logicalWidth*safeViewport.width<1160;
+            Views.Layout(IsPortrait,compact);
+            ExplorerMenu.LayoutHeader(menuButton,brand,locationText,IsPortrait,compact,true);
             if(IsPortrait) Place(controls,new Vector2(0,1),Vector2.one,new Vector2(0,-98),new Vector2(0,-50));
-            else
-            {
-                Place(brand.rectTransform,new Vector2(0,1),new Vector2(0.40f,1),new Vector2(0,-30),Vector2.zero);
-                Place(controls,new Vector2(0.43f,0),Vector2.one,new Vector2(0,5),new Vector2(0,-5));
-            }
+            else Place(controls,new Vector2(0.43f,0),Vector2.one,new Vector2(0,5),new Vector2(0,-5));
             Place(dock,new Vector2(touch || IsPortrait?0:0.16f,0),Vector2.right,new Vector2(margin,27),new Vector2(-margin,85));
             Place(footer.rectTransform,Vector2.zero,Vector2.right,new Vector2(margin,3),new Vector2(-margin,24));
             footer.fontSize=IsPortrait && logicalWidth<500?9:10;
@@ -193,20 +217,23 @@ namespace SolarExplorer
             FactText("Source: NASA. Rewritten for this explorer; reviewed October 8, 2026. Values are rounded. Scale, colors and animation speeds are illustrative."+(body.Index==8?"":" Giant-planet gravity refers to the 1-bar atmospheric level."),13,Muted);
             SourceButton=theme.Button("READ THE NASA ARTICLE  >",detailContent,()=>{ if(!explorer.InteractionLocked) Application.OpenURL(data.sourceUrl); });
             SourceButton.name="NASA source"; SourceButton.gameObject.AddComponent<LayoutElement>().preferredHeight=52;
-            Details.gameObject.SetActive(true); locationText.text="CELESTIAL ATLAS / "+data.name.ToUpperInvariant();
+            Details.gameObject.SetActive(true); locationText.text="OUR SOLAR SYSTEM / "+data.name.ToUpperInvariant();
             UnityEngine.Canvas.ForceUpdateCanvases(); LayoutRebuilder.ForceRebuildLayoutImmediate(detailContent);
             ArticleScroll.verticalNormalizedPosition=1; RefreshControls(); UpdateHint();
         }
 
         public void ShowOverview()
-        { Details.gameObject.SetActive(false); locationText.text="OPEN SPACE / HIGH OVERVIEW"; RefreshControls(); UpdateHint(); }
+        { Details.gameObject.SetActive(false); locationText.text=explorer.Flight.Active?"MILKY WAY / SOLAR FLIGHT":"OUR SOLAR SYSTEM"; RefreshControls(); UpdateHint(); }
         private void UpdateHint()
         {
             if(hint==null) return;
-            if(explorer.InteractionLocked) hint.text="TRAVELING / CONTROLS RESUME ON ARRIVAL";
-            else if(explorer.SelectedIndex<0) hint.text=touchLayout?"TAP A WORLD TO EXPLORE":"SELECT A WORLD TO EXPLORE";
+            if(explorer.Menu!=null && explorer.Menu.IsOpen) hint.text="";
+            else if(explorer.InteractionLocked) hint.text="TRAVELING / CONTROLS RESUME ON ARRIVAL";
+            else if(explorer.Flight.Active && explorer.SelectedIndex<0)
+                hint.text=touchLayout?"DRAG TO ROTATE  /  PINCH TO ZOOM  /  SIMULATED MOTION":"DRAG TO ROTATE  /  SCROLL TO ZOOM  /  RIGHT-CLICK FOR SOLAR NEIGHBORHOOD  /  SIMULATED MOTION";
+            else if(explorer.SelectedIndex<0) hint.text=touchLayout?"TAP A WORLD  /  PINCH TO ZOOM  /  TWO-FINGER TAP TO GO BACK":"CLICK A WORLD TO EXPLORE  /  RIGHT-CLICK FOR THE SOLAR NEIGHBORHOOD";
             else hint.text=touchLayout?"ONE FINGER: ROTATE / TWO FINGERS: PINCH ZOOM":
-                (explorer.SelectedIndex<0?"SELECT A WORLD / DRAG TO ORBIT / SCROLL TO ZOOM":"DRAG TO ORBIT / SCROLL TO ZOOM / ESC TO RETURN");
+                "DRAG TO ORBIT  /  SCROLL TO ZOOM  /  RIGHT-CLICK FOR THE SOLAR SYSTEM";
             hint.fontSize=IsPortrait?11:12;
         }
 
@@ -214,7 +241,10 @@ namespace SolarExplorer
         {
             RefreshInteractionState();
             pauseText.text=explorer.Paused?"RESUME":"PAUSE"; motionText.text=explorer.CameraRig.ReduceMotion?"INSTANT":"SMOOTH";
-            viewText.text=explorer.CameraRig.IsOverhead?"ANGLED":"TOP VIEW";
+            Views.Select(explorer.Flight.Active);
+            GalaxyButton.GetComponentInChildren<Text>().text=explorer.Universe!=null && explorer.Universe.FlightFromGalaxy?"SOLAR SYSTEM":"MILKY WAY";
+            viewText.text=explorer.Flight.Active?(explorer.SelectedIndex>=0?"FOLLOW SUN":"RESET VIEW"):
+                explorer.CameraRig.IsOverhead?"ANGLED":"TOP VIEW";
             pathsText.text=IsPortrait?(explorer.OrbitsVisible?"ORBITS":"NO ORBITS"):(explorer.OrbitsVisible?"ORBITS ON":"ORBITS OFF");
             for(int i=0;i<NavigationButtons.Length;i++)
             {
@@ -230,7 +260,7 @@ namespace SolarExplorer
             if(Canvas==null || !Canvas.gameObject.activeInHierarchy) return;
             RefreshInteractionState();
             if(AutomaticLayout && (lastWidth!=Screen.width || lastHeight!=Screen.height || lastSafe!=Screen.safeArea))
-                ApplyLayout(Screen.width,Screen.height,Screen.safeArea,Application.isMobilePlatform || Input.touchSupported);
+                ApplyLayout(Screen.width,Screen.height,Screen.safeArea,SolarSystemBootstrap.TouchLayout);
             RefreshProjectedLabels();
         }
         public void RefreshInteractionState()
@@ -254,13 +284,13 @@ namespace SolarExplorer
         {
             if(explorer==null) return;
             bool focused=explorer.SelectedIndex>=0;
-            reticle.gameObject.SetActive(focused || explorer.CameraRig.FocusBlend<0.1f);
+            reticle.gameObject.SetActive(focused || (explorer.CameraRig.FocusBlend<0.1f && (!explorer.Flight.Active || explorer.HoveredIndex>=0)));
             if(reticle.gameObject.activeSelf)
             {
                 int index=focused?explorer.SelectedIndex:(explorer.HoveredIndex>=0?explorer.HoveredIndex:2);
                 var body=explorer.Bodies[index]; var center=view.WorldToViewportPoint(body.transform.position);
                 float padding=index==5?2.35f:(focused?1.18f:1.035f);
-                var edge=view.WorldToViewportPoint(body.transform.position+view.transform.up*body.Data.visualRadius*padding);
+                var edge=view.WorldToViewportPoint(body.transform.position+view.transform.up*body.ViewRadius*padding);
                 reticle.anchoredPosition=CanvasPoint(center);
                 reticle.sizeDelta=Vector2.one*(Mathf.Abs(edge.y-center.y)*root.rect.height/safeViewport.height*2+12);
                 if(index==5)
@@ -270,10 +300,10 @@ namespace SolarExplorer
                     for(int sample=0;sample<32;sample++)
                     {
                         float angle=sample*Mathf.PI*2/32;
-                        Vector3 ring=SolarLayout.SaturnTilt*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*body.Data.visualRadius*2.35f;
+                        Vector3 ring=SolarLayout.SaturnTilt*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*body.ViewRadius*2.35f;
                         Vector2 point=CanvasPoint(view.WorldToViewportPoint(body.transform.position+ring));
                         minimum=Vector2.Min(minimum,point); maximum=Vector2.Max(maximum,point);
-                        Vector3 surface=(view.transform.right*Mathf.Cos(angle)+view.transform.up*Mathf.Sin(angle))*body.Data.visualRadius*1.05f;
+                        Vector3 surface=(view.transform.right*Mathf.Cos(angle)+view.transform.up*Mathf.Sin(angle))*body.ViewRadius*1.05f;
                         point=CanvasPoint(view.WorldToViewportPoint(body.transform.position+surface));
                         minimum=Vector2.Min(minimum,point); maximum=Vector2.Max(maximum,point);
                     }
@@ -285,14 +315,17 @@ namespace SolarExplorer
             }
             for(int i=0;i<labels.Length;i++)
             {
-                bool visible=!focused && explorer.CameraRig.FocusBlend<0.1f && (i==2 || i==4 || i==5 || i==8 || explorer.HoveredIndex==i);
+                bool visible=!focused && explorer.CameraRig.FocusBlend<0.1f &&
+                    (explorer.HoveredIndex==i || (!explorer.Flight.Active && (i==2 || i==4 || i==5 || i==8)));
                 labels[i].gameObject.SetActive(visible); if(!visible) continue;
                 var body=explorer.Bodies[i]; var point=view.WorldToViewportPoint(body.transform.position);
                 if(point.z<=0) { labels[i].gameObject.SetActive(false); continue; }
-                var rim=view.WorldToViewportPoint(body.transform.position-view.transform.up*body.Data.visualRadius*(i==5?1.85f:1.04f));
+                var rim=view.WorldToViewportPoint(body.transform.position-view.transform.up*body.ViewRadius*(i==5?1.85f:1.04f));
                 Vector2 position=CanvasPoint(rim)-Vector2.up*20;
                 position.x=Mathf.Clamp(position.x,-root.rect.width*0.5f+55,root.rect.width*0.5f-55);
-                position.y=Mathf.Clamp(position.y,-root.rect.height*0.5f+125,root.rect.height*0.5f-150);
+                position.y=Mathf.Clamp(position.y,-root.rect.height*0.5f+134,root.rect.height*0.5f-150);
+                if(touchLayout && OverviewClearance>1.2f && explorer.HoveredIndex!=i)
+                { labels[i].gameObject.SetActive(false); continue; }
                 for(int pass=0;pass<9;pass++) for(int j=0;j<i;j++)
                     if(labels[j].gameObject.activeSelf && Mathf.Abs(position.x-labels[j].anchoredPosition.x)<108 && Mathf.Abs(position.y-labels[j].anchoredPosition.y)<42)
                         position.y=labels[j].anchoredPosition.y+43;

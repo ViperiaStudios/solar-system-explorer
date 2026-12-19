@@ -78,7 +78,7 @@ Articles were reviewed on October 8, 2026. Planetary numeric statistics were che
 
 ## Universe atlas and exoplanets
 
-The added galaxy disks, point-star meshes, dwarf-galaxy clouds, star markers, and exoplanet surfaces are original procedural artwork covered by this repository's MIT license. No external galaxy models or exoplanet surface images were downloaded for this expansion. These appearances are illustrative and are not measured reconstructions. The existing fonts retain their separate licenses above.
+The galaxy disks, point-star meshes, dwarf-galaxy clouds and shader code are original procedural work covered by this repository's MIT license. The Solar Neighborhood, TRAPPIST-1 and Proxima Centauri views reuse the ESO/S. Brunier sky and Solar System Scope textures credited above under CC BY 4.0. The shaders distort, recolor and combine the Sun, Mercury, Mars and Earth cloud maps to illustrate the stars and imagined exoplanet surfaces. No measured geography is implied. The existing fonts retain their separate licenses above.
 
 `Assets/SolarExplorer/Resources/UniverseCatalog.json` contains original short summaries and rounded reference facts reviewed October 8, 2026. Each article has one final NASA source link. Additional source pages used to cross-check facts are listed here:
 

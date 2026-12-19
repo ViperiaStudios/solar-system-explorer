@@ -61,6 +61,7 @@ namespace SolarExplorer.Editor
             try
             {
                 bool sunPreview=SessionState.GetBool(SceneSmokeChecks.SunPreviewKey,false);
+                Object.FindFirstObjectByType<SolarSystemBootstrap>().Intro?.Finish();
                 SessionState.SetBool(SceneSmokeChecks.SunPreviewKey,false);
                 if(sunPreview) CaptureSun(); else Check();
             }
@@ -108,6 +109,7 @@ namespace SolarExplorer.Editor
                     Require(Physics.Raycast(camera.ViewportPointToRay(p),out hit,1400) && hit.collider.GetComponentInParent<PlanetBody>()==planet,"Planet must be clickable: "+planet.Data.name);
                 }
                 Capture(camera,texture,Path.Combine(folder,"overview-"+dimensions.x+".png"));
+                CheckMenu(explorer,camera,texture,safe,folder);
                 CheckLabels(explorer,camera,canvas);
                 if(dimensions.x==1920)
                 {
@@ -232,20 +234,30 @@ namespace SolarExplorer.Editor
             int mask=camera.cullingMask,layer=belt.layer;
             var clear=camera.clearFlags; var background=camera.backgroundColor;
             belt.layer=30; camera.cullingMask=1<<30; camera.clearFlags=CameraClearFlags.SolidColor; camera.backgroundColor=Color.black;
+            // Warm the isolated render target and shader variants before comparing frames.
+            camera.Render();
             Color32[] before=ReadScenePixels(camera,target);
             explorer.AdvanceWorldAnimation(3);
             Color32[] after=ReadScenePixels(camera,target);
             int changed=0;
             for(int i=0;i<before.Length;i++) if(PixelDifference(before[i],after[i])>25) changed++;
             Require(changed>1000,"The rendered asteroid belt must visibly move, not just advance its clock.");
+            float lastClock=material.GetFloat("_AmbientTime");
             explorer.TogglePause();
             float stoppedClock=material.GetFloat("_AmbientTime");
+            Require(explorer.Paused && stoppedClock==lastClock,"Pause must preserve the final live position.");
+            var atPause=ReadScenePixels(camera,target);
             for(int i=0;i<8;i++) rotations[i]=explorer.Planets[i].Surface.localRotation;
             sunRotation=sun.localRotation; loopBefore=loop.GetPosition(loop.positionCount/2);
             explorer.AdvanceWorldAnimation(3);
             var paused=ReadScenePixels(camera,target);
             int pausedChanges=0;
-            for(int i=0;i<after.Length;i++) if(PixelDifference(after[i],paused[i])>2) pausedChanges++;
+            for(int i=0;i<atPause.Length;i++) if(PixelDifference(atPause[i],paused[i])>2)
+            {
+                if(pausedChanges<3) Debug.Log($"Paused frame delta at {i%target.width},{i/target.width}: {atPause[i]} to {paused[i]}");
+                pausedChanges++;
+            }
+            Debug.Log($"ASTEROID_FRAME_CHECK paused={explorer.Paused} clock={stoppedClock} current={material.GetFloat("_AmbientTime")} movingPixels={changed} pausedPixels={pausedChanges}");
             Require(pausedChanges==0 && stoppedClock==material.GetFloat("_AmbientTime"),"Pause must freeze the actual rendered asteroid positions.");
             Require(loopBefore==loop.GetPosition(loop.positionCount/2),"Pause must freeze solar loop geometry.");
             Require(Quaternion.Angle(sunRotation,sun.localRotation)<0.001f,"Pause must stop the Sun.");
@@ -278,7 +290,7 @@ namespace SolarExplorer.Editor
         {
             camera.Render();
             var previous=RenderTexture.active; RenderTexture.active=target;
-            var image=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
+            var image=new Texture2D(target.width,target.height,TextureFormat.RGBA32,false);
             image.ReadPixels(new Rect(0,0,target.width,target.height),0,0); image.Apply();
             var pixels=image.GetPixels32(); DestroyImmediate(image); RenderTexture.active=previous;
             return pixels;
@@ -327,8 +339,52 @@ namespace SolarExplorer.Editor
             rig.ResetView(); rig.Snap();
             // The provider's 8k_saturn filename contains a 4096-wide source image.
             Require(Resources.Load<Texture2D>("Textures/8k_saturn").width>=4096,"Saturn must keep its full-resolution surface map.");
-            Require(Resources.Load<Texture2D>("Textures/8k_saturn_ring_alpha").width>=8192,"Saturn must keep its detailed ring profile.");
-            Debug.Log("SATURN_FOCUS_PASSED: "+camera.pixelWidth+"x"+camera.pixelHeight+"; visible rings, body diameter "+diameter.ToString("F3")+", closer inspection zoom, capped zoom-out, 4K surface and 8K rings.");
+            Require(Resources.Load<Texture2D>("Textures/8k_saturn_ring_alpha").width>=LargeMapWidth,"Saturn must keep its detailed ring profile.");
+            Debug.Log("SATURN_FOCUS_PASSED: "+camera.pixelWidth+"x"+camera.pixelHeight+"; visible rings, body diameter "+diameter.ToString("F3")+", closer inspection zoom, capped zoom-out and detailed rings.");
+        }
+
+        // TextureImportSettings uses a 4096-wide ASTC limit for mobile GPU memory.
+        private static int LargeMapWidth => EditorUserBuildSettings.activeBuildTarget==BuildTarget.Android ||
+            EditorUserBuildSettings.activeBuildTarget==BuildTarget.iOS?4096:8192;
+
+        private void CheckMenu(SolarSystemBootstrap explorer,Camera camera,RenderTexture target,Rect safe,string folder)
+        {
+            var menu=explorer.transform.Find("Explorer menu").GetComponent<Canvas>();
+            var button=explorer.Interface.LayoutRoot.Find("Header/MENU").GetComponent<Button>();
+            menu.renderMode=RenderMode.ScreenSpaceCamera;
+            menu.worldCamera=overlayCamera;
+            menu.planeDistance=.08f;
+            foreach(var item in menu.GetComponentsInChildren<Transform>(true)) item.gameObject.layer=5;
+            void Open()
+            {
+                button.onClick.Invoke();
+                explorer.Menu.Fit(safe);
+                Canvas.ForceUpdateCanvases();
+                Require(explorer.Menu.IsOpen && explorer.InteractionLocked && !button.IsInteractable(),"Menu must own input.");
+            }
+            void Click(string name)
+            {
+                var control=Array.Find(menu.GetComponentsInChildren<Button>(),item=>item.name==name);
+                Require(control && control.IsInteractable(),"Unavailable menu command "+name);
+                control.onClick.Invoke();
+            }
+            Open();
+            var panel=menu.transform.Find("Menu panel").GetComponent<RectTransform>();
+            var corners=new Vector3[4]; panel.GetWorldCorners(corners);
+            foreach(var corner in corners)
+                Require(safe.Contains(RectTransformUtility.WorldToScreenPoint(overlayCamera,corner)),"Menu outside safe area.");
+            Capture(camera,target,Path.Combine(folder,"menu-"+target.width+".png"));
+            explorer.SelectPlanet(2);
+            Require(explorer.SelectedIndex<0,"Selection leaked through menu.");
+            Click("QUIT"); Click("CANCEL"); Click("X");
+            Require(!explorer.InteractionLocked,"Cancel and close must restore input.");
+            Open(); Click("NEXT WORLD"); explorer.CameraRig.Snap();
+            Require(explorer.SelectedIndex==0,"Next should select Mercury.");
+            Open(); Click("PREVIOUS WORLD"); explorer.CameraRig.Snap();
+            Require(explorer.SelectedIndex==SolarSystemBootstrap.SunIndex,"Previous should wrap to the Sun.");
+            Open(); Click("OUR SOLAR SYSTEM"); explorer.CameraRig.Snap();
+            Require(explorer.SelectedIndex<0 && !explorer.InteractionLocked,"Menu Home must restore the overview.");
+            Debug.Log("MENU_CHECKS_PASSED "+target.width+"x"+target.height);
         }
 
         private static void CheckCinematicFraming(SolarSystemBootstrap explorer,Camera camera)
@@ -344,10 +400,10 @@ namespace SolarExplorer.Editor
                 Require(height>(index==2?0.18f:0.32f),"Hero planets must retain their close overview size: "+planet.Data.name);
             }
             Require(QualitySettings.activeColorSpace==ColorSpace.Linear,"Cinematic lighting requires linear color.");
-            Require(Resources.Load<Texture2D>("Textures/8k_earth_daymap").width>=8192,"Earth must retain its high-resolution map.");
+            Require(Resources.Load<Texture2D>("Textures/8k_earth_daymap").width>=LargeMapWidth,"Earth must retain its high-resolution map.");
             // The provider names this file 8k_jupiter, but its actual width is 4096.
             Require(Resources.Load<Texture2D>("Textures/8k_jupiter").width>=4096,"Jupiter must retain its high-resolution map.");
-            Debug.Log("Cinematic composition verified: close Sun/Earth/Jupiter framing, linear light, and full-resolution 4K/8K maps.");
+            Debug.Log("Cinematic composition verified: close Sun/Earth/Jupiter framing, linear light, and platform texture resolution.");
         }
 
         private static void CheckOverviewState(SolarSystemBootstrap explorer)

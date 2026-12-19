@@ -1,6 +1,10 @@
 Shader "SolarExplorer/StarGlint"
 {
-    Properties { _AmbientTime ("Animation clock",Float)=0 }
+    Properties {
+        _AmbientTime ("Animation clock",Float)=0
+        _Flight ("Travelling view",Float)=0
+        _Travel ("Travel offset",Float)=0
+    }
     SubShader
     {
         Tags { "Queue"="Background+10" "RenderType"="Transparent" }
@@ -11,10 +15,27 @@ Shader "SolarExplorer/StarGlint"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float _AmbientTime;
-            struct appdata { float4 vertex:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
+            float _AmbientTime,_Flight,_Travel;
+            struct appdata { float4 vertex:POSITION; float2 uv:TEXCOORD0; float3 center:TEXCOORD1; float4 color:COLOR; };
             struct v2f { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
-            v2f vert(appdata v) { v2f o; o.pos=UnityObjectToClipPos(v.vertex); o.uv=v.uv*2-1; o.color=v.color; return o; }
+            v2f vert(appdata v)
+            {
+                v2f o; o.uv=v.uv*2-1; o.color=v.color;
+                if(_Flight>.5)
+                {
+                    // Use each quad's shared seed to wrap the whole star together.
+                    float depth=frac(v.color.a*177.7);
+                    float y=frac(v.color.a-_Travel/1200)-.5;
+                    float3 star=v.center*lerp(.28,1,depth);
+                    star.y=y*1200;
+                    float range=distance(mul(unity_ObjectToWorld,float4(star,1)).xyz,_WorldSpaceCameraPos);
+                    float size=clamp(.56*length(v.vertex.xyz-v.center),.69,2.1);
+                    v.vertex.xyz=star+mul((float3x3)UNITY_MATRIX_I_V,float3(o.uv*size,0));
+                    o.color.rgb*=.84*(1-smoothstep(.37,.5,abs(y)))*smoothstep(75,240,range);
+                }
+                o.pos=UnityObjectToClipPos(v.vertex);
+                return o;
+            }
             half4 frag(v2f i):SV_Target
             {
                 float r=length(i.uv);

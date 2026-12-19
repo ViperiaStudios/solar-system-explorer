@@ -1,0 +1,6 @@
+{
+  "fastfile": "Tools/iOS/Fastfile",
+  "lanes": {
+    "post_build": "upload_solar_testflight"
+  }
+}

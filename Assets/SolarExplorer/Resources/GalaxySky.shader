@@ -1,6 +1,6 @@
 Shader "SolarExplorer/GalaxySky"
 {
-    Properties { _MainTex ("Milky Way", 2D) = "black" {} _AmbientTime ("Animation clock",Float)=0 }
+    Properties { _MainTex ("Milky Way", 2D) = "black" {} _AmbientTime ("Animation clock",Float)=0 _Flight ("Travel sky",Float)=0 }
     SubShader
     {
         Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
@@ -13,7 +13,7 @@ Shader "SolarExplorer/GalaxySky"
             #include "UnityCG.cginc"
             struct v2f { float4 pos:SV_POSITION; float3 direction:TEXCOORD0; };
             sampler2D _MainTex;
-            float _AmbientTime;
+            float _AmbientTime,_Flight;
             v2f vert(appdata_base v) { v2f o; o.pos=UnityObjectToClipPos(v.vertex); o.direction=v.vertex.xyz; return o; }
             float hash(float3 p) { return frac(sin(dot(p,float3(127.1,311.7,74.7)))*43758.5453); }
             float noise(float3 p)
@@ -35,7 +35,9 @@ Shader "SolarExplorer/GalaxySky"
                 float3 nebula=lerp(float3(0.03,0.065,0.16),float3(0.16,0.055,0.16),noise(p*3+17));
                 // Do not amplify the JPEG's near-black compression noise.
                 stars=pow(max(stars-0.001,0),1.35)*0.45*float3(0.68,0.84,1.2);
-                return float4(float3(0.0004,0.0006,0.0016)+stars+nebula*dust*0.02,1);
+                float3 sky=float3(0.0004,0.0006,0.0016)+stars+nebula*dust*0.02;
+                float veil=smoothstep(.27,.77,cloud)*pow(saturate(-d.y),2);
+                return float4(lerp(sky,sky*.19+float3(.002,.023,.032)*veil,_Flight),1);
             }
             ENDCG
         }

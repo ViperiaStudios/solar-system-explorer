@@ -2,10 +2,10 @@
   "reviewed": "2026-10-08",
   "localGroup": {
     "id": "local-group",
-    "name": "Local Group",
-    "category": "Our galactic neighborhood",
+    "name": "Nearby galaxies",
+    "category": "The Local Group",
     "summary": "Step beyond the Milky Way to explore four neighboring galaxies. Each island of light contains its own enormous population of stars.",
-    "facts": "Five featured galaxies  /  An illustrated neighborhood",
+    "facts": "Five galaxies in the Local Group",
     "sourceUrl": "https://science.nasa.gov/universe/galaxies/large-scale-structures/",
     "sections": [
       {
@@ -63,7 +63,7 @@
         },
         {
           "heading": "Explore inward",
-          "body": "Open Nearby Stars to choose the Solar System, TRAPPIST-1 or Proxima Centauri. Nearby systems share one marker here because their real separation would be almost invisible at this scale."
+          "body": "Open the Solar Neighborhood to choose our Solar System, TRAPPIST-1 or Proxima Centauri. Nearby systems share one marker here because their real separation would be almost invisible at this scale."
         }
       ]
     },

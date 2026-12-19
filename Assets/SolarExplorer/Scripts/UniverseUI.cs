@@ -12,12 +12,18 @@ namespace SolarExplorer
         private UniverseExplorer explorer;
         private Camera view;
         private InterfaceTheme theme;
-        private RectTransform root,header,controls,dock,navContent,facts;
+        private RectTransform root,header,controls,dock,navContent,facts,menuButton;
+        private Text brand;
+        private bool compact;
         private CanvasGroup interaction;
         private Image curtain;
-        private Text location,hint,footer,backText,pauseText,motionText;
+        private Text location,hint,footer,pauseText,motionText,articleTitle;
+        private string touchHint,mouseHint;
+        private Button solarButton;
         private ScrollRect navigation;
         private readonly List<KeyValuePair<AtlasTarget,RectTransform>> markers=new List<KeyValuePair<AtlasTarget,RectTransform>>();
+        // Safe-area coordinates and apparent radius, shared by all label candidates.
+        private readonly List<Vector3> projected=new List<Vector3>();
         private int lastWidth,lastHeight;
         private Rect lastSafe,safeViewport=new Rect(0,0,1,1);
         public Canvas Canvas { get; private set; }
@@ -25,6 +31,7 @@ namespace SolarExplorer
         public Button PrimaryButton { get; private set; }
         public Button CloseButton { get; private set; }
         public Button BackButton { get; private set; }
+        public SolarViewButtons Views { get; private set; }
         public Button SourceButton { get; private set; }
         public ScrollRect ArticleScroll { get; private set; }
         public readonly List<Button> NavigationButtons=new List<Button>();
@@ -39,15 +46,15 @@ namespace SolarExplorer
             root=Box("Universe safe area",obj.transform); interaction=root.gameObject.AddComponent<CanvasGroup>();
             Box("Atlas edge shading",root).gameObject.AddComponent<HudScrim>().raycastTarget=false;
             header=Box("Universe header",root);
-            var brand=theme.Label("U N I V E R S E  /  E X P L O R E R",header,20,Ink,true);
-            Place(brand.rectTransform,new Vector2(0,1),new Vector2(0.43f,1),new Vector2(0,-28),Vector2.zero);
+            menuButton=ExplorerMenu.AddButton(theme,header,owner.Owner);
+            brand=theme.Label("SPACE  /  EXPLORER",header,20,Ink,true);
             brand.name="Brand";
+            Views=new SolarViewButtons(theme,header,owner.Owner);
             location=theme.Label("",header,12,Accent);
-            Place(location.rectTransform,new Vector2(0,1),Vector2.one,new Vector2(0,-48),new Vector2(0,-28));
             controls=Box("Atlas controls",header); Row(controls,true);
-            BackButton=Control("UP",controls,explorer.Back); backText=BackButton.GetComponentInChildren<Text>();
-            Control("HOME",controls,explorer.Home);
-            Control("RESET",controls,()=>explorer.Owner.CameraRig.ResetView());
+            BackButton=Control("ZOOM OUT",controls,explorer.Back);
+            solarButton=Control("SOLAR SYSTEM",controls,explorer.Home);
+            Control("RESET VIEW",controls,()=>explorer.Owner.CameraRig.ResetView());
             pauseText=Control("PAUSE",controls,explorer.Owner.TogglePause).GetComponentInChildren<Text>();
             motionText=Control("SMOOTH",controls,explorer.Owner.ToggleMotion).GetComponentInChildren<Text>();
             Details=Box("Atlas information",root); theme.Surface(Details,Panel);
@@ -75,7 +82,7 @@ namespace SolarExplorer
             Row(navContent,false); navContent.gameObject.AddComponent<ContentSizeFitter>().horizontalFit=ContentSizeFitter.FitMode.PreferredSize;
             navigation.viewport=navViewport; navigation.content=navContent;
             hint=theme.Label("",root,11,Muted);
-            footer=theme.Label("ILLUSTRATED ATLAS / SIZES AND SPACING ADJUSTED",root,10,Muted);
+            footer=theme.Label("",root,10,Muted);
             var overlay=Box("Scale transition",obj.transform); curtain=overlay.gameObject.AddComponent<Image>(); curtain.color=Color.clear; curtain.raycastTarget=false;
             ApplyLayout(Screen.width,Screen.height,Screen.safeArea);
             Canvas.gameObject.SetActive(false);
@@ -103,13 +110,20 @@ namespace SolarExplorer
         public void Show(AtlasEntry article,string actionTitle,Action action,List<AtlasNavigation> destinations)
         {
             SetHUDVisible(true); Clear(facts); Clear(navContent); NavigationButtons.Clear(); ArticleScroll.StopMovement();
+            bool widest=explorer.View==UniverseView.LocalGroup;
+            Views.SetVisible(explorer.View==UniverseView.MilkyWay);
+            ExplorerMenu.LayoutHeader(menuButton,brand,location,Portrait,compact,explorer.View==UniverseView.MilkyWay);
+            BackButton.gameObject.SetActive(!widest);
+            CloseButton.gameObject.SetActive(!widest);
+            solarButton.gameObject.SetActive(explorer.View!=UniverseView.Neighborhood);
+            PrimaryButton.GetComponent<RectTransform>().offsetMax=new Vector2(widest?-16:-80,-16);
             TextBlock(article.category.ToUpperInvariant(),13,Accent,true);
-            TextBlock(article.name.ToUpperInvariant(),36,Ink,true);
+            articleTitle=TextBlock(article.name.ToUpperInvariant(),TitleSize(),Ink,true);
             TextBlock(article.summary,18,Ink);
             TextBlock(article.facts,17,Accent,true);
             foreach(var section in article.sections) { TextBlock(section.heading.ToUpperInvariant(),15,Accent,true); TextBlock(section.body,18,Ink); }
             TextBlock("ABOUT THIS VIEW",14,Accent,true);
-            TextBlock("Original procedural artwork. Galaxy shapes, positions and sizes are illustrative; exoplanet surfaces are imagined. Facts are original summaries of NASA sources, reviewed October 8, 2026. Values are rounded.",13,Muted);
+            TextBlock("Galaxy shapes, positions and sizes are illustrative. Exoplanet surfaces are artistic interpretations. Facts are original summaries of NASA sources, reviewed October 8, 2026. Values are rounded.",13,Muted);
             SourceButton=Control("READ THE NASA SOURCE  >",facts,()=>Application.OpenURL(article.sourceUrl));
             SourceButton.gameObject.AddComponent<LayoutElement>().preferredHeight=52;
             PrimaryButton.onClick.RemoveAllListeners(); PrimaryButton.onClick.AddListener(()=>{ if(!explorer.Owner.InteractionLocked) action(); });
@@ -121,7 +135,16 @@ namespace SolarExplorer
                 button.gameObject.AddComponent<LayoutElement>().preferredWidth=Mathf.Clamp(item.Label.Length*7.8f+25,65,205);
                 NavigationButtons.Add(button);
             }
-            location.text=explorer.InStarSystem?"MILKY WAY / "+explorer.SystemId.Replace('-',' ').ToUpperInvariant():"COSMIC ATLAS / "+article.name.ToUpperInvariant();
+            location.text=explorer.InStarSystem?"MILKY WAY / "+article.name.ToUpperInvariant():
+                explorer.View==UniverseView.Neighborhood?"MILKY WAY / SOLAR NEIGHBORHOOD":
+                explorer.View==UniverseView.LocalGroup?"NEARBY GALAXIES / LOCAL GROUP":
+                "NEARBY GALAXIES / "+article.name.ToUpperInvariant();
+            footer.text=explorer.InStarSystem || explorer.View==UniverseView.Neighborhood
+                ?"MAPS: SOLAR SYSTEM SCOPE / SKY: ESO/S. Brunier · CC BY 4.0":"ILLUSTRATED ATLAS / SIZES AND SPACING ADJUSTED";
+            string next=explorer.View==UniverseView.Planet?"SYSTEM OVERVIEW":
+                explorer.View==UniverseView.StarSystem?"SOLAR NEIGHBORHOOD":"NEARBY GALAXIES";
+            touchHint=widest?"TAP A GALAXY TO EXPLORE":"PINCH TO ZOOM  /  ZOOM OUT FOR "+next;
+            mouseHint=widest?"CLICK A GALAXY TO EXPLORE  /  DRAG TO ROTATE":"DRAG TO ROTATE  /  RIGHT-CLICK FOR "+next;
             foreach(var marker in markers) if(marker.Value!=null) { marker.Value.gameObject.SetActive(false); marker.Value.SetParent(null); Destroy(marker.Value.gameObject); }
             markers.Clear();
             if(explorer.CurrentScene!=null) foreach(var target in explorer.CurrentScene.Targets)
@@ -129,6 +152,7 @@ namespace SolarExplorer
                 string id=target.Id; string title=explorer.LabelFor(id);
                 if(explorer.InStarSystem) title=title.Replace("TRAPPIST-1 ","").Replace("PROXIMA CENTAURI B","PROXIMA B");
                 var label=Control(title,root,()=>explorer.Select(id));
+                label.targetGraphic.raycastTarget=false;
                 label.GetComponentInChildren<Text>().fontSize=title.Length>19?11:13;
                 var panel=label.GetComponent<HudPanel>(); panel.color=new Color(0.012f,0.043f,0.065f,0.38f); panel.Border=new Color(0.3f,0.8f,1,0.24f);
                 var rect=label.GetComponent<RectTransform>(); rect.anchorMin=rect.anchorMax=Vector2.one*0.5f; rect.sizeDelta=new Vector2(Mathf.Clamp(title.Length*7+20,44,184),44); rect.SetSiblingIndex(1);
@@ -138,18 +162,33 @@ namespace SolarExplorer
             ArticleScroll.verticalNormalizedPosition=1; navigation.horizontalNormalizedPosition=0; Refresh(); RefreshMarkers();
         }
 
+        public bool TrySelectLabel(Vector2 point)
+        {
+            foreach(var marker in markers)
+            {
+                var rect=marker.Value;
+                if(!rect.gameObject.activeInHierarchy ||
+                   !RectTransformUtility.RectangleContainsScreenPoint(rect,point,Canvas.worldCamera)) continue;
+                explorer.Select(marker.Key.Id);
+                return true;
+            }
+            return false;
+        }
+
+        private int TitleSize() => !Portrait && root.rect.width<1100 ? 23 : 36;
         public void ApplyLayout(int width,int height,Rect safe)
         {
             lastWidth=width; lastHeight=height; lastSafe=safe; Portrait=(float)width/height<1.2f;
-            float logical=Portrait?((float)width/height<0.65f?430:768):((float)width/height>1.95f?width*430f/height:1440);
+            float logical=Portrait?((float)width/height<0.65f?430:768):((float)width/height>1.9f?width*430f/height:1024);
             Canvas.scaleFactor=width/logical; safeViewport=new Rect(safe.x/width,safe.y/height,safe.width/width,safe.height/height);
             root.anchorMin=safeViewport.min; root.anchorMax=safeViewport.max; root.offsetMin=root.offsetMax=Vector2.zero;
-            float margin=Portrait?12:30;
+            float margin=12;
             Place(header,new Vector2(0,1),Vector2.one,new Vector2(margin,Portrait?-110:-76),new Vector2(-margin,-12));
-            var brand=header.Find("Brand").GetComponent<Text>(); brand.fontSize=Portrait?17:20;
-            Place(brand.rectTransform,new Vector2(0,1),new Vector2(Portrait?1:0.43f,1),new Vector2(0,-28),Vector2.zero);
+            compact=logical*safeViewport.width<1160;
+            Views.Layout(Portrait,compact);
+            ExplorerMenu.LayoutHeader(menuButton,brand,location,Portrait,compact,explorer.View==UniverseView.MilkyWay);
             if(Portrait) Place(controls,new Vector2(0,1),Vector2.one,new Vector2(0,-98),new Vector2(0,-50));
-            else Place(controls,new Vector2(0.46f,0),Vector2.one,new Vector2(0,5),new Vector2(0,-5));
+            else Place(controls,new Vector2(0.43f,0),Vector2.one,new Vector2(0,5),new Vector2(0,-5));
             Place(dock,Vector2.zero,Vector2.right,new Vector2(margin,28),new Vector2(-margin,85));
             Place(footer.rectTransform,Vector2.zero,Vector2.right,new Vector2(margin,3),new Vector2(-margin,25)); footer.fontSize=Portrait?9:10;
             if(Portrait)
@@ -162,6 +201,7 @@ namespace SolarExplorer
                 Place(Details,new Vector2(0.68f,0),Vector2.one,new Vector2(0,98),new Vector2(-margin,-88));
                 Place(hint.rectTransform,Vector2.zero,new Vector2(0.66f,0),new Vector2(margin,89),new Vector2(0,112));
             }
+            if(articleTitle!=null) articleTitle.fontSize=TitleSize();
             UnityEngine.Canvas.ForceUpdateCanvases(); LayoutRebuilder.ForceRebuildLayoutImmediate(facts); Refresh();
         }
 
@@ -174,33 +214,64 @@ namespace SolarExplorer
             interaction.interactable=!locked; interaction.blocksRaycasts=!locked;
             if(locked) { ArticleScroll.StopMovement(); navigation.StopMovement(); }
             ArticleScroll.enabled=navigation.enabled=!locked;
-            var mode=explorer.View;
-            backText.text=mode==UniverseView.Planet?"SYSTEM":mode==UniverseView.StarSystem?"NEARBY STARS":mode==UniverseView.Neighborhood?"MILKY WAY":mode==UniverseView.LocalGroup?"SOLAR SYSTEM":"LOCAL GROUP";
             pauseText.text=explorer.Owner.Paused?"RESUME":"PAUSE"; motionText.text=explorer.Owner.CameraRig.ReduceMotion?"INSTANT":"SMOOTH";
-            hint.text=locked?"TRAVELING / CONTROLS RESUME ON ARRIVAL":"DRAG TO ROTATE / PINCH OR SCROLL TO ZOOM";
+            bool touch=SolarSystemBootstrap.TouchLayout;
+            bool menuOpen=explorer.Owner.Menu!=null && explorer.Owner.Menu.IsOpen;
+            hint.text=menuOpen?"":locked?"TRAVELING / CONTROLS RESUME ON ARRIVAL":touch?touchHint:mouseHint;
+        }
+        private Vector2 InPanel(Vector3 p) => new Vector2(
+            ((p.x-safeViewport.x)/safeViewport.width-.5f)*root.rect.width,
+            ((p.y-safeViewport.y)/safeViewport.height-.5f)*root.rect.height);
+
+        private bool LabelFits(Rect bounds,int index,Rect area)
+        {
+            if(!area.Contains(bounds.min) || !area.Contains(bounds.max)) return false;
+            for(int j=0;j<index;j++)
+            {
+                var previous=markers[j].Value;
+                if(previous.gameObject.activeSelf && bounds.Overlaps(new Rect(previous.anchoredPosition-previous.sizeDelta*.5f,previous.sizeDelta))) return false;
+            }
+            foreach(var p in projected)
+            {
+                if(p.z<=0) continue;
+                Vector2 center=p;
+                var nearest=new Vector2(Mathf.Clamp(center.x,bounds.xMin,bounds.xMax),Mathf.Clamp(center.y,bounds.yMin,bounds.yMax));
+                if((center-nearest).sqrMagnitude<p.z*p.z) return false;
+            }
+            return true;
         }
         public void RefreshMarkers()
         {
+            Rect r=root.rect;
+            Rect area=Rect.MinMaxRect(r.xMin+4,Portrait?r.yMin+r.height*.49f+4:r.yMin+114,
+                Portrait?r.xMax-4:r.xMin+r.width*.68f-4,r.yMax-(Portrait?145:78));
+            bool showBodies=explorer.InStarSystem || explorer.View==UniverseView.Neighborhood;
+            float projection=showBodies?r.height/(2*safeViewport.height*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f)):0;
+            projected.Clear();
+            foreach(var pair in markers)
+            {
+                Vector3 world=view.WorldToViewportPoint(pair.Key.transform.position);
+                Vector2 center=InPanel(world);
+                projected.Add(new Vector3(center.x,center.y,world.z>0?pair.Key.Radius*projection/world.z:-1));
+            }
             for(int i=0;i<markers.Count;i++)
             {
-                var pair=markers[i]; Vector3 p=view.WorldToViewportPoint(pair.Key.transform.position);
-                bool visible=p.z>0 && !(explorer.View==UniverseView.Planet && explorer.SelectedId==pair.Key.Id);
-                float offset=29;
-                if(explorer.InStarSystem)
+                var pair=markers[i]; Vector3 p=projected[i];
+                Vector2 center=p,size=pair.Value.sizeDelta;
+                bool visible=false;
+                if(p.z>=0 && area.Contains(center) && !(explorer.View==UniverseView.Planet && explorer.SelectedId==pair.Key.Id))
                 {
-                    Vector3 edge=view.WorldToViewportPoint(pair.Key.transform.position+view.transform.up*pair.Key.Radius);
-                    offset+=Mathf.Abs(edge.y-p.y)*root.rect.height/safeViewport.height;
+                    // Keep labels out of the dock and off other planets on narrow displays.
+                    float gap=7+p.z;
+                    for(int side=0;side<4;side++)
+                    {
+                        Vector2 axis=side==0?Vector2.down:side==1?Vector2.up:side==2?Vector2.right:Vector2.left;
+                        Vector2 point=center+axis*(gap+(side<2?size.y:size.x)*.5f);
+                        if(!LabelFits(new Rect(point-size*.5f,size),i,area)) continue;
+                        pair.Value.anchoredPosition=point; visible=true; break;
+                    }
                 }
-                Vector2 point=new Vector2(((p.x-safeViewport.x)/safeViewport.width-0.5f)*root.rect.width,((p.y-safeViewport.y)/safeViewport.height-0.5f)*root.rect.height)-Vector2.up*offset;
-                if(Portrait) visible&=p.x>0.05f && p.x<0.95f && p.y>0.54f && p.y<0.82f;
-                else visible&=p.x>0.04f && p.x<0.62f && p.y>0.19f && p.y<0.86f;
-                var bounds=new Rect(point-pair.Value.sizeDelta*0.5f,pair.Value.sizeDelta);
-                for(int j=0;j<i;j++) if(markers[j].Value.gameObject.activeSelf)
-                {
-                    var previous=markers[j].Value;
-                    if(bounds.Overlaps(new Rect(previous.anchoredPosition-previous.sizeDelta*0.5f,previous.sizeDelta))) visible=false;
-                }
-                pair.Value.gameObject.SetActive(visible); pair.Value.anchoredPosition=point;
+                if(pair.Value.gameObject.activeSelf!=visible) pair.Value.gameObject.SetActive(visible);
             }
         }
         private void LateUpdate()

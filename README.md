@@ -1,8 +1,10 @@
-# Solar System Explorer
+# Solar System Explorer Mobile
+
+Start with the [phone and tablet controls and build guide](MOBILE.md). This copy uses Unity 6000.3.25f1 and keeps its own project settings, assets and scripts. The older screenshots and validation notes below also describe the desktop project that this version came from.
 
 A small Unity 6 project for exploring the Sun and eight planets in our solar system from a cinematic high overview. Larger mapped planets, a warm solar corona, glowing orbital guides, and a drifting asteroid belt sit against the Milky Way. Tap or click a world, glide into a close view, and explore its surface while reading a substantial NASA-based article. The scrollable information panel sits beside the world in landscape and below it in portrait.
 
-The **Galaxy** button opens an illustrated cosmic atlas: the Milky Way, a local stellar neighborhood with TRAPPIST-1 and Proxima Centauri, and a Local Group view with four neighboring galaxies. The seven TRAPPIST-1 planets and Proxima b support the same touch orbit, pinch zoom, reset, and scrollable articles as the original planets. Their surfaces are original artistic interpretations of confirmed worlds.
+Choose **Zoom Out** to explore the Solar Neighborhood, or **Milky Way** to see our whole galaxy. The TRAPPIST-1 and Proxima Centauri systems have animated stellar surfaces, magnetic loops, glowing orbits and a photographic sky. The seven TRAPPIST-1 planets and Proxima Centauri b support the same touch orbit, pinch zoom, reset and scrollable articles as the original planets. The detailed surfaces are artistic interpretations of confirmed worlds.
 
 ![Earth in the explorer HUD](Documentation/earth.png)
 
@@ -10,9 +12,9 @@ The **Galaxy** button opens an illustrated cosmic atlas: the Milky Way, a local 
 
 ## Open and play
 
-1. Install **Unity 6.3 LTS, 6000.3.22f1**, through Unity Hub. The [release page](https://unity.com/releases/editor/whats-new/6000.3.22f1) links the installer. This is the pinned project version; newer Unity 6 versions may prompt an upgrade and need revalidation.
-2. In Unity Hub, choose **Add project from disk** and select this `SolarSystemExplorer` folder (the folder containing `Assets`, `Packages`, and `ProjectSettings`). Open the supplied project; no new project template is needed.
-3. Allow the first package import to complete. The only additional package is Unity UI, resolved through Unity's package registry.
+1. Use **Unity 6.3 LTS, 6000.3.25f1**, with the Android or iOS build module.
+2. In Unity Hub, choose **Add project from disk** and select the `Solar System Explorer Mobile` folder containing `Assets`, `Packages`, and `ProjectSettings`.
+3. Allow the first package import to complete. The project includes Unity UI and the built-in Android JNI module for Android app controls.
 4. Open `Assets/SolarExplorer/Scenes/SolarSystem.unity`, or use **Solar Explorer > Open Solar System**.
 5. Press **Play**. The scene creates its planets, camera, stars, and UI at runtime. A mostly empty Scene view before Play is expected.
 
@@ -31,17 +33,21 @@ Use the **Built-in Render Pipeline** already implied by this project. The includ
 - Saturn opens in a closer, sunlit three-quarter view fitted to the projected ring ellipse. Its flattened globe has enhanced cloud-band contrast and subtle moving cloud detail; the rings have finer geometry, neutral ice tones, and light transmission. The supplied Saturn surface is 4096 × 2048 despite the provider's `8k_saturn` filename; its ring profile is 8192 pixels wide. Both retain their source resolution on desktop.
 - Tap/click a sphere, its name, or a bottom navigation button to focus it. The Sun is the first navigation entry. Swipe the navigation strip on narrow displays to reveal the remaining worlds.
 - Eased camera flights, damped scroll zoom, and left- or right-button drag to orbit a selected planet. The overview stays fixed at its chosen high/top angle. Camera travel locks gestures, selection, buttons, keyboard shortcuts, and article scrolling until arrival.
-- An original sci-fi HUD with a slim navigation bar, cut-corner glass panels, cyan targeting marks, Rajdhani headings, Barlow body text, compact statistics, and source links. The Sun, Earth, Jupiter, and Saturn have permanent overview labels; other names appear on hover.
+- An original sci-fi HUD with a slim navigation bar, cut-corner glass panels, cyan targeting marks, Rajdhani headings, Barlow body text, compact statistics, and source links. The bottom row keeps destinations available on short screens where floating labels would cover the planets.
 - Pause/resume animation and an instant-camera option. Orbital guides and asteroids fade away during close-up travel and return with the overview.
 - Git ignore rules and stable Unity `.meta` files, with project assets and settings under version control.
 
 ## Controls
 
+- **Traditional View** is the default. Choose **Modern** in the Solar System or on the Milky Way map to follow the Sun through space. Choose **Traditional View** again to return to the view you started from.
+- In **Modern**, all eight planets orbit the travelling Sun. Each curved trail traces the planet's earlier positions as the system moves forward. Sizes, orbital radii, periods and travel direction are arranged for clarity. Both views illustrate the same Solar System from different perspectives.
+- Drag to change the tracking angle, pinch or scroll to adjust the distance, and choose **Reset View** to restore the camera. **Orbits** toggles the trails. **Pause** stops the flight, planets and solar activity together. Select a planet to follow it and tap **Follow Sun** to resume tracking the Sun.
 - **Tap / click:** select the Sun, a planet, its label, or a navigation button. Selecting another visible body works while already focused on one.
-- **One-finger drag / left- or right-mouse drag over space:** orbit the selected world once the camera has arrived. The overview cannot be dragged or zoomed.
+- Drag one finger to orbit the selected world once the camera has arrived. Pinch to zoom even in the Traditional overview. Its angle changes using Top View or Angled.
 - **Pinch / mouse wheel over space:** zoom. In a focused view, zooming out stops at the initial viewing distance; zooming in has a safety limit.
 - **Reset View:** smoothly restore the selected world's original angle and distance.
-- **X / System / Esc / Home:** return to the overview. The X stays visible while the article scrolls.
+- Tap with two fingers over space, or select **Zoom Out** to step back from a planet or star to its system, then to the Solar Neighborhood and finally to Nearby Galaxies. The article's **X** takes the same step back.
+- Use **Menu > Our Solar System** to return home. **Previous World** and **Next World** cycle through the Sun and planets while exploring our system.
 - **Swipe / wheel over the article:** scroll the information without moving the camera. Each article's only NASA link is its final item.
 - **Swipe the bottom destination strip:** reveal additional destinations on phones. All nine entries stay available while viewing a world.
 - **1–8:** Mercury through Neptune. **0:** Sun. **Left/right arrows:** cycle destinations.
@@ -51,13 +57,12 @@ Use the **Built-in Render Pipeline** already implied by this project. The includ
 
 ## Explore beyond the Solar System
 
-1. From the original scene, choose **Galaxy** to pull back to the Milky Way.
-2. Choose **Local Group** to see the Milky Way, Andromeda, Triangulum, and the Large and Small Magellanic Clouds. Tap a galaxy or its destination button to open its overview and article.
-3. Inside the Milky Way, tap the **Solar Neighborhood** marker or **Explore Nearby Stars**. Choose the Solar System, TRAPPIST-1, or Proxima Centauri.
-4. Inside TRAPPIST-1 or Proxima Centauri, tap a planet, its label, or its bottom destination button. The star is selectable too. Drag to orbit; spread two fingers to zoom in and pinch together to zoom out. Planet zoom-out stops at the arrival distance.
-5. **X**, the upper-left navigation button, or **Esc** moves back one atlas level. **Home** always restores the original Solar System. From the Local Group, X returns to the Solar System.
+1. From our Solar System overview, tap with two fingers or select **Zoom Out** to reach the **Solar Neighborhood**. Choose our Solar System, TRAPPIST-1 or Proxima Centauri.
+2. Select a planet or its name in the bottom strip. You can select the host star there too. Drag to orbit and pinch or scroll to zoom. Tap with two fingers to return to that system's overview.
+3. Zoom out from the Solar Neighborhood to go straight to **Nearby Galaxies**. This view shows five members of the Local Group, including the Milky Way, Andromeda, Triangulum and both Magellanic Clouds. Select any galaxy to open its overview and article.
+4. Choose **Milky Way** to see the entire galaxy. Its **Solar Neighborhood** marker leads to the three systems. **Solar System** always takes you directly to the Sun and its planets.
 
-Atlas maps and new system overviews can be rotated and zoomed within bounded limits. The original Solar System overview remains fixed. **Reset** restores each atlas view's arrival angle and distance. Scale changes use a brief fade between separately sized scenes, with camera travel and all controls locked until arrival. Smooth/Instant and Pause apply throughout. New system orbit guides disappear in planet close-ups; destination buttons remain available for switching worlds. NASA links stay at the very bottom of each scrollable article.
+Atlas maps and new system overviews support rotation and zoom within bounded limits. **Reset View** restores each atlas view's arrival angle and distance. During camera travel, wait for arrival before starting a new gesture. Smooth/Instant and Pause apply throughout. NASA links are at the bottom of the scrollable articles.
 
 ![Illustrated Milky Way view](Documentation/milky-way.png)
 
@@ -82,7 +87,7 @@ The code is separated by responsibility:
 - `UniverseExplorer.cs`: atlas destinations, scale transitions, and return to the Solar System.
 - `UniverseVisuals.cs`: cached galaxy artwork, star markers, exoplanet spheres, and their animation.
 - `UniverseUI.cs` / `UniverseCatalog.cs`: responsive atlas articles, navigation, selection labels, and catalog types.
-- `Resources/GalaxyDisk.shader`, `GalaxyStars.shader`, and `ExoplanetSurface.shader`: original procedural atlas artwork.
+- `Resources/GalaxyDisk.shader`, `GalaxyStars.shader`, and `ExoplanetSurface.shader`: galaxy artwork and high-resolution, shader-generated exoplanet surfaces using the maps credited in THIRD_PARTY_NOTICES.md.
 - `SolarActivity.cs`: evolving prominence geometry and plasma flow.
 - `ExplorerCamera.cs`: overview framing, focus transitions, orbit, and zoom.
 - `SolarLayout.cs`: illustrative orbit shapes, planet positions, Sun size, and overview angle.
@@ -126,7 +131,7 @@ Use **Solar Explorer > Validate Project** to check the solar and universe catalo
 
 **Solar Explorer > Run Scene Checks and Previews** enters Play Mode and writes previews into `Logs/Previews`. It also checks nine overview round trips, all 72 directed body-to-body camera routes, travel input locks, body collisions, focus framing, zoom limits, reset, direct selection, navigation buttons, the X, article drag scrolling, the final source-link position, and touch gesture ownership. It stops Play Mode when finished. Batch invocation: `-batchmode -executeMethod SolarExplorer.Editor.SceneSmokeChecks.Run` (without `-quit`; the runner exits itself).
 
-Preview sizes are 1440 × 900, 1920 × 1080, 1024 × 640, phone portrait 390 × 844, phone landscape 844 × 390, tablet landscape 1024 × 768, and tablet portrait 768 × 1024. Phone checks include inset safe areas. Touch tests feed the complete production touch-to-camera path, including fingers starting directly on all nine bodies, pinch, reset, UI ownership, locked travel, arrival, and a fixed overview; UI checks exercise Unity's actual scroll and button handlers. These are editor simulations, not physical-device testing.
+Preview sizes are 1440 × 900, 1920 × 1080, 1024 × 640, phone portrait 390 × 844, phone landscape 844 × 390, tablet landscape 1024 × 768, and tablet portrait 768 × 1024. Phone checks include inset safe areas. Touch tests feed the complete production touch-to-camera path, including fingers starting directly on all nine bodies, pinch, reset, UI ownership, locked travel, arrival, overview pinch zoom, two-finger navigation and menu actions; UI checks exercise Unity's actual scroll and button handlers. These are editor simulations, not physical-device testing.
 
 **Solar Explorer > Run Universe Checks and Previews** exercises the atlas at those same seven sizes and writes images into `Logs/UniversePreviews`. It checks all five galaxies, the solar-neighborhood marker, both new systems, all eight exoplanets, direct body selection, touch rotation/pinch, capped zoom-out, reset, source scrolling, safe-area controls, guide visibility, travel locks, collision clearance, pause, instant travel, and restoration of the original Solar System. Batch entry point: `SolarExplorer.Editor.UniverseSmokeChecks.Run`, without `-quit`.
 

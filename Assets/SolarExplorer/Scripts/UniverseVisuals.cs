@@ -19,11 +19,13 @@ namespace SolarExplorer
         }
     }
 
-    // Original procedural artwork, deliberately separate from measured catalog data.
+    // Illustrative geometry and remapped textures, separate from measured catalog data.
     public sealed class UniverseVisuals
     {
         private readonly List<Object> owned=new List<Object>();
         private readonly List<Material> animated=new List<Material>();
+        private readonly List<Material> ambient=new List<Material>();
+        private readonly List<SolarActivity> activity=new List<SolarActivity>();
         private readonly List<Transform> spinning=new List<Transform>();
         private Mesh sphere;
         private readonly Transform parent;
@@ -64,28 +66,41 @@ namespace SolarExplorer
 
         public AtlasScene Neighborhood()
         {
-            var scene=NewScene("Solar neighborhood",36); scene.Angle=new Vector2(38,0);
-            scene.Targets.Add(Body(scene.Root.transform,"solar",new Vector3(-29,0,-12),4,"#FFBA59","#742016",true,2));
-            scene.Targets.Add(Body(scene.Root.transform,"proxima-centauri",new Vector3(19,0,-20),3,"#FF793D","#742016",true,5));
-            scene.Targets.Add(Body(scene.Root.transform,"trappist-1",new Vector3(7,1,28),3.3f,"#FF6832","#742016",true,9));
+            var scene=NewScene("Solar neighborhood",31); scene.Angle=new Vector2(46,0);
+            scene.Targets.Add(Body(scene.Root.transform,"solar",new Vector3(-26,0,-12),5.6f,"#FFDF83","#742016",true,2));
+            scene.Targets.Add(Body(scene.Root.transform,"proxima-centauri",new Vector3(21,0,-17),4.6f,"#FF7733","#742016",true,5));
+            scene.Targets.Add(Body(scene.Root.transform,"trappist-1",new Vector3(6,1,26),4.1f,"#FF5024","#742016",true,9));
             return scene;
         }
 
         public AtlasScene System(StarSystemEntry system)
         {
-            var scene=NewScene(system.article.name,system.planets.Length>1?57:30); scene.Angle=new Vector2(59,0);
-            scene.Targets.Add(Body(scene.Root.transform,system.article.id,Vector3.zero,9,"#FF7B38","#742016",true,1));
+            bool compact=system.planets.Length>1;
+            var scene=NewScene(system.article.name,compact?49:22);
+            scene.Angle=new Vector2(compact?55:46,0);
+            if(!compact) scene.Pivot=new Vector3(13,0,5);
+            var star=Body(scene.Root.transform,system.article.id,Vector3.zero,compact?10:10.5f,
+                compact?"#FF5024":"#FF7733","#742016",true,compact?9:5);
+            scene.Targets.Add(star);
+            var loops=new GameObject("Magnetic prominences"); loops.transform.SetParent(star.transform,false);
+            loops.transform.localScale=Vector3.one*(star.Radius/SolarLayout.SunRadius);
+            var flares=loops.AddComponent<SolarActivity>(); var filament=Material("SolarFilament");
+            flares.Initialize(filament); activity.Add(flares); ambient.Add(filament);
+            // Illustrative angles separate the eight targets in the initial camera framing.
+            float[] angles={-157,32,137,-54,79,187,-9};
             for(int i=0;i<system.planets.Length;i++)
             {
-                var planet=system.planets[i]; float orbit=system.planets.Length>1?22+i*8.1f:30;
-                float angle=(system.planets.Length>1?(-155+i*58):125)*Mathf.Deg2Rad;
-                Vector3 position=new Vector3(Mathf.Cos(angle)*orbit,0,Mathf.Sin(angle)*orbit);
-                float radius=5.5f*Mathf.Clamp(planet.radiusEarth,0.75f,1.2f);
-                scene.Targets.Add(Body(scene.Root.transform,planet.article.id,position,radius,planet.color,planet.secondaryColor,false,11+i*7));
+                var planet=system.planets[i]; float orbit=compact?23+i*8.5f:34;
+                float angle=(compact?angles[i]:34)*Mathf.Deg2Rad;
+                float depth=compact?.73f:1;
+                Vector3 position=new Vector3(Mathf.Cos(angle)*orbit,0,Mathf.Sin(angle)*orbit*depth);
+                float radius=compact?5.8f*Mathf.Clamp(planet.radiusEarth,0.75f,1.2f):7.25f;
+                scene.Targets.Add(Body(scene.Root.transform,planet.article.id,position,radius,planet.color,planet.secondaryColor,false,compact?i:7));
                 var orbitObject=new GameObject("Illustrative orbital guide",typeof(LineRenderer)); orbitObject.transform.SetParent(scene.Root.transform,false);
-                var line=orbitObject.GetComponent<LineRenderer>(); line.useWorldSpace=false; line.loop=true; line.positionCount=192;
-                line.widthMultiplier=0.065f; line.sharedMaterial=Flat(new Color(0.11f,0.28f,0.36f,0.22f));
-                for(int step=0;step<192;step++) { float a=step*Mathf.PI*2/192; line.SetPosition(step,new Vector3(Mathf.Cos(a)*orbit,0,Mathf.Sin(a)*orbit)); }
+                var line=orbitObject.GetComponent<LineRenderer>(); line.useWorldSpace=false; line.loop=true; line.positionCount=512;
+                var guide=Material("OrbitGlow"); guide.SetFloat("_Opacity",.64f); ambient.Add(guide);
+                line.widthMultiplier=compact?.46f:.21f; line.sharedMaterial=guide;
+                for(int step=0;step<line.positionCount;step++) { float a=step*Mathf.PI*2/line.positionCount; line.SetPosition(step,new Vector3(Mathf.Cos(a)*orbit,0,Mathf.Sin(a)*orbit*depth)); }
                 scene.OrbitGuides.Add(line);
             }
             return scene;
@@ -169,10 +184,35 @@ namespace SolarExplorer
         private AtlasTarget Body(Transform parent,string id,Vector3 position,float radius,string color,string secondary,bool star,int seed)
         {
             var root=new GameObject(id); root.transform.SetParent(parent,false); root.transform.localPosition=position;
-            var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name="Illustrated surface"; obj.transform.SetParent(root.transform,false); obj.transform.localScale=Vector3.one*radius*2;
+            var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name="Mapped stellar or planetary surface"; obj.transform.SetParent(root.transform,false); obj.transform.localScale=Vector3.one*radius*2;
             obj.GetComponent<MeshFilter>().sharedMesh=Sphere();
             var material=Material("ExoplanetSurface"); ColorUtility.TryParseHtmlString(color,out var primary); ColorUtility.TryParseHtmlString(secondary,out var dark);
             material.SetColor("_Color",primary); material.SetColor("_Secondary",dark); material.SetFloat("_Star",star?1:0); material.SetFloat("_Seed",seed);
+            obj.transform.localRotation=Quaternion.Euler(0,seed*113,star?9:seed*4-13);
+            // Reuse the resident high-resolution source maps. The shader builds new
+            // geography from distorted relief, masks and clouds for each imagined world.
+            if(star)
+            {
+                material.SetTexture("_MainTex",Resources.Load<Texture2D>("Textures/8k_sun"));
+                var glow=GameObject.CreatePrimitive(PrimitiveType.Quad); glow.name="Stellar corona";
+                glow.transform.SetParent(root.transform,false); glow.transform.localScale=Vector3.one*radius*8;
+                var collider=glow.GetComponent<Collider>(); collider.enabled=false; Object.Destroy(collider);
+                var corona=Material("SunGlow"); glow.GetComponent<Renderer>().sharedMaterial=corona; ambient.Add(corona);
+            }
+            else
+            {
+                material.SetTexture("_MainTex",Resources.Load<Texture2D>("Textures/8k_mercury"));
+                material.SetTexture("_Strata",Resources.Load<Texture2D>("Textures/8k_mars"));
+                material.SetTexture("_Clouds",Resources.Load<Texture2D>("Textures/8k_earth_clouds"));
+                if(seed>=2)
+                {
+                    var air=new GameObject("Scattering rim",typeof(MeshFilter),typeof(MeshRenderer));
+                    air.transform.SetParent(obj.transform,false); air.transform.localScale=Vector3.one*1.018f;
+                    air.GetComponent<MeshFilter>().sharedMesh=Sphere();
+                    var haze=Material("Atmosphere"); haze.SetColor("_Color",new Color(.39f,.71f,1,.52f));
+                    air.GetComponent<MeshRenderer>().sharedMaterial=haze;
+                }
+            }
             obj.GetComponent<Renderer>().sharedMaterial=material; animated.Add(material); spinning.Add(obj.transform);
             var target=root.AddComponent<AtlasTarget>(); target.Id=id; target.Radius=radius; target.SpinningSurface=obj.transform;
             return target;
@@ -181,13 +221,21 @@ namespace SolarExplorer
         private Mesh Sphere()
         {
             if(sphere!=null) return sphere;
-            const int longitude=128,latitude=64; var vertices=new List<Vector3>(); var normals=new List<Vector3>(); var uv=new List<Vector2>(); var triangles=new List<int>();
+            const int longitude=256,latitude=128;
+            const int count=(longitude+1)*(latitude+1);
+            var vertices=new List<Vector3>(count); var normals=new List<Vector3>(count); var uv=new List<Vector2>(count);
+            var triangles=new List<int>(longitude*latitude*6);
             for(int y=0;y<=latitude;y++) for(int x=0;x<=longitude;x++)
             {
                 float a=x*Mathf.PI*2/longitude,b=y*Mathf.PI/latitude;
                 var n=new Vector3(Mathf.Sin(b)*Mathf.Cos(a),Mathf.Cos(b),Mathf.Sin(b)*Mathf.Sin(a)); vertices.Add(n*0.5f); normals.Add(n); uv.Add(new Vector2((float)x/longitude,1-(float)y/latitude));
             }
-            for(int y=0;y<latitude;y++) for(int x=0;x<longitude;x++) { int a=y*(longitude+1)+x,b=a+longitude+1; triangles.AddRange(new[]{a,a+1,b,a+1,b+1,b}); }
+            for(int y=0;y<latitude;y++) for(int x=0;x<longitude;x++)
+            {
+                int a=y*(longitude+1)+x,b=a+longitude+1;
+                triangles.Add(a); triangles.Add(a+1); triangles.Add(b);
+                triangles.Add(a+1); triangles.Add(b+1); triangles.Add(b);
+            }
             sphere=new Mesh {name="Exoplanet sphere"}; sphere.SetVertices(vertices); sphere.SetNormals(normals); sphere.SetUVs(0,uv); sphere.SetTriangles(triangles,0); sphere.RecalculateBounds(); owned.Add(sphere); return sphere;
         }
 
@@ -198,6 +246,8 @@ namespace SolarExplorer
         public void Advance(float delta)
         {
             clock+=delta; foreach(var material in animated) material.SetFloat("_Clock",clock);
+            foreach(var material in ambient) material.SetFloat("_AmbientTime",clock);
+            foreach(var loops in activity) if(loops.gameObject.activeInHierarchy) loops.SetTime(clock);
             foreach(var surface in spinning) if(surface.gameObject.activeInHierarchy) surface.Rotate(Vector3.up,delta*5,Space.Self);
         }
         public void Dispose() { foreach(var item in owned) if(item!=null) Object.Destroy(item); }

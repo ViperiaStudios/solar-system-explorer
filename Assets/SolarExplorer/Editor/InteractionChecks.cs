@@ -11,7 +11,8 @@ namespace SolarExplorer.Editor
         public static void Gestures()
         {
             int taps=0,orbits=0,pinches=0; float ratio=1;
-            var gestures=new TouchGestures(p=>p.x>700,p=>taps++,p=>orbits++,r=>{pinches++;ratio=r;});
+            int backs=0;
+            var gestures=new TouchGestures(p=>p.x>700,p=>taps++,p=>orbits++,r=>{pinches++;ratio=r;},()=>backs++);
             Vector2 size=new Vector2(1000,800);
             Action<float,TouchContact[]> send=(time,contacts)=>gestures.Process(contacts,contacts.Length,time,size);
             send(0,new[]{Finger(0,300,300,TouchPhase.Began)});
@@ -47,6 +48,20 @@ namespace SolarExplorer.Editor
             send(7,new[]{Finger(0,300,300,TouchPhase.Began)});
             send(7.1f,new[]{Finger(0,300,300,TouchPhase.Ended)});
             Require(taps==2,"A fresh gesture after cancel must work normally.");
+            Require(backs==0,"A pinch or canceled gesture must not step back.");
+            send(8,new[]{Finger(7,300,300,TouchPhase.Began)});
+            send(8.04f,new[]{Finger(7,300,300,TouchPhase.Stationary),Finger(5,450,300,TouchPhase.Began)});
+            send(8.09f,new[]{Finger(7,300,302,TouchPhase.Ended),Finger(5,451,300,TouchPhase.Moved)});
+            Require(backs==0,"Wait until both fingers lift.");
+            send(8.15f,new[]{Finger(5,451,300,TouchPhase.Ended)});
+            Require(backs==1 && taps==2 && pinches==oldPinches,"Two-finger tap with staggered lift must only step back.");
+            send(9,new[]{Finger(0,300,300,TouchPhase.Began),Finger(1,400,300,TouchPhase.Began)});
+            send(9.1f,new[]{Finger(0,300,300,TouchPhase.Canceled),Finger(1,400,300,TouchPhase.Ended)});
+            send(10,new[]{Finger(0,300,300,TouchPhase.Began),Finger(1,800,300,TouchPhase.Began)});
+            send(10.1f,new[]{Finger(0,300,300,TouchPhase.Ended),Finger(1,800,300,TouchPhase.Ended)});
+            send(11,new[]{Finger(0,300,300,TouchPhase.Began),Finger(1,400,300,TouchPhase.Began)});
+            send(11.5f,new[]{Finger(0,300,300,TouchPhase.Ended),Finger(1,400,300,TouchPhase.Ended)});
+            Require(backs==1,"UI, a canceled finger, and a two-finger hold must never trigger Back.");
             Debug.Log("TOUCH_GESTURES_PASSED: taps, drag, pinch, finger lift, UI ownership, cancellation, holds and third-finger rebasing.");
         }
 
@@ -195,7 +210,18 @@ namespace SolarExplorer.Editor
             Vector3 home=rig.transform.position; Quaternion homeRotation=rig.transform.rotation;
             rig.Orbit(new Vector2(120,40)); rig.ZoomBy(2); rig.AdvanceMotion(1);
             Require(Vector3.Distance(home,rig.transform.position)<0.01f && Quaternion.Angle(homeRotation,rig.transform.rotation)<0.01f,"Overview must stay fixed; zoom and orbit belong only to a selected world.");
-            Debug.Log("NATIVE_TOUCH_ORBIT_PASSED: "+camera.pixelWidth+"x"+camera.pixelHeight+"; nine worlds, finger-on-surface drag, pinch, reset, UI ownership, locked travel/arrival, and fixed overview.");
+            rig.Pinch(1.25f); rig.AdvanceMotion(1);
+            Require(Mathf.Abs(rig.Zoom-.8f)<.001f,"Pinching must also zoom the Traditional overview.");
+            explorer.Home(); rig.Snap();
+            Require(rig.Zoom==1,"Home resets overview magnification.");
+            explorer.SelectPlanet(2); rig.Snap();
+            ui.RefreshProjectedLabels(); Canvas.ForceUpdateCanvases(); overlay.Render();
+            Vector2 earth=camera.WorldToScreenPoint(explorer.Bodies[2].transform.position);
+            send(6,new[]{new TouchContact(4,earth,TouchPhase.Began),new TouchContact(6,earth+Vector2.right*unit*.05f,TouchPhase.Began)});
+            send(6.1f,new[]{new TouchContact(4,earth,TouchPhase.Ended),new TouchContact(6,earth+Vector2.right*unit*.05f,TouchPhase.Ended)});
+            Require(explorer.SelectedIndex==-1 && !explorer.Universe.Active,"Two-finger tap must leave Earth for the system.");
+            rig.Snap();
+            Debug.Log("NATIVE_TOUCH_ORBIT_PASSED: "+camera.pixelWidth+"x"+camera.pixelHeight+"; nine worlds, drag, pinch, reset, UI ownership, locked travel, overview zoom and two-finger Back.");
         }
 
         private static TouchContact Finger(int id,float x,float y,TouchPhase phase) => new TouchContact(id,new Vector2(x,y),phase);

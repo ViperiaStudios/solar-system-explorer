@@ -14,6 +14,7 @@ Shader "SolarExplorer/PlanetSurface"
         _RingTex ("Ring shadows",2D)="white" {}
         _AmbientTime ("Animation clock",Float)=0
         _Overview ("Overview fill",Float)=1
+        _SunPosition ("Sun position",Vector)=(0,0,0,0)
     }
     SubShader
     {
@@ -29,6 +30,7 @@ Shader "SolarExplorer/PlanetSurface"
             sampler2D _MainTex,_NightTex,_NormalTex,_SpecularTex,_CloudTex,_RingTex;
             float4 _MainTex_TexelSize,_Color,_Secondary;
             float _Kind,_UseTexture,_Overview,_AmbientTime;
+            float3 _SunPosition;
             float hash(float3 p) { return frac(sin(dot(p,float3(127.1,311.7,74.7)))*43758.5453); }
             float noise(float3 p)
             {
@@ -88,7 +90,7 @@ Shader "SolarExplorer/PlanetSurface"
                     float resolved=1-smoothstep(0.4,1.8,fwidth(latitude));
                     albedo*=1+(sin(latitude)*0.022+(turbulence-0.5)*0.035)*resolved;
                 }
-                float3 sun=normalize(normalize(-i.world)+float3(-0.22,0.65,-0.2)*_Overview);
+                float3 sun=normalize(normalize(_SunPosition-i.world)+float3(-0.22,0.65,-0.2)*_Overview);
                 float ndl=dot(n,sun),day=saturate(ndl);
                 float3 fill=float3(0.012,0.019,0.035)+float3(0.009,0.014,0.025)*_Overview;
                 if(saturn) fill+=float3(0.028,0.030,0.034);
@@ -99,7 +101,7 @@ Shader "SolarExplorer/PlanetSurface"
                     albedo*=float3(1.03,1.04,1.05);
                     float3 axis=normalize(UnityObjectToWorldDir(float3(0,1,0)));
                     float3 center=unity_ObjectToWorld._m03_m13_m23;
-                    float3 relative=i.world-center,lightRay=normalize(-i.world);
+                    float3 relative=i.world-center,lightRay=normalize(_SunPosition-i.world);
                     float denominator=dot(axis,lightRay);
                     if(abs(denominator)>0.001)
                     {

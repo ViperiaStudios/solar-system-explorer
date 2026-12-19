@@ -13,7 +13,8 @@ namespace SolarExplorer
         private readonly TouchContact[] contacts=new TouchContact[10];
         private static readonly List<RaycastResult> uiHits=new List<RaycastResult>();
         private bool oldSimulateMouse,oldMultiTouch,mouseHeld,mouseBlocked,mouseDragged,rightHeld;
-        private Vector2 mouseOrigin,mousePrevious,touchScreenSize;
+        private Vector2 mouseOrigin,mousePrevious,touchScreenSize,rightOrigin,rightPrevious;
+        private bool rightDragged;
         private bool waitForTouchRelease;
 
         private void Awake()
@@ -24,8 +25,9 @@ namespace SolarExplorer
         public void Initialize(SolarSystemBootstrap owner)
         {
             explorer=owner;
-            gestures=new TouchGestures(OverInterface,SelectAt,owner.CameraRig.Orbit,owner.CameraRig.ZoomBy);
+            gestures=new TouchGestures(OverInterface,SelectAt,owner.CameraRig.Orbit,owner.CameraRig.Pinch,owner.Universe.Back);
         }
+        public bool TryGetHold(out Vector2 point) => gestures.TryGetHold(Time.unscaledTime,out point);
 
         // Native input and integration checks share this complete routing path.
         public void ProcessTouches(TouchContact[] samples,int count,float now,Vector2 screenSize)
@@ -35,8 +37,15 @@ namespace SolarExplorer
             // A finger placed during travel cannot turn into a tap/drag on arrival.
             if(waitForTouchRelease)
             { gestures.Cancel(); if(count==0) waitForTouchRelease=false; return; }
-            // Device rotation changes the coordinate system; rebase an existing gesture.
-            if(touchScreenSize!=screenSize) { gestures.Cancel(); touchScreenSize=screenSize; }
+            // Do not reinterpret the tail of a rotation or a resumed touch as a fresh tap.
+            if(touchScreenSize!=screenSize)
+            {
+                bool rotated=touchScreenSize!=Vector2.zero;
+                gestures.Cancel(); touchScreenSize=screenSize;
+                if(rotated)
+                    for(int i=0;i<count;i++)
+                        if(samples[i].phase!=TouchPhase.Began) { waitForTouchRelease=true; return; }
+            }
             gestures.Process(samples,count,now,screenSize);
             if(count>0) mouseHeld=rightHeld=false;
         }
@@ -54,6 +63,7 @@ namespace SolarExplorer
             if(explorer.InteractionLocked) return;
             if(OverInterface(position)) return;
             if(explorer.Universe!=null && explorer.Universe.Active) { explorer.Universe.SelectAt(position); return; }
+            if(explorer.Interface.TrySelectLabel(position)) return;
             var camera=explorer.CameraRig.GetComponent<Camera>();
             RaycastHit hit;
             if(Physics.Raycast(camera.ScreenPointToRay(position),out hit,1400))
@@ -87,14 +97,14 @@ namespace SolarExplorer
             }
             ProcessTouches(contacts,count,Time.unscaledTime,new Vector2(Screen.width,Screen.height));
             if(explorer.InteractionLocked) { mouseHeld=rightHeld=false; return; }
-            if(count>0) return;
+            if(count>0) { mouseHeld=rightHeld=false; return; }
             Vector2 point=Input.mousePosition;
+            ProcessRightMouse(point,Input.GetMouseButtonDown(1),Input.GetMouseButtonUp(1));
+            if(explorer.InteractionLocked || rightHeld) return;
             if(Input.GetMouseButtonDown(0))
             { mouseHeld=true; mouseOrigin=mousePrevious=point; mouseBlocked=OverInterface(point); mouseDragged=false; }
-            if(Input.GetMouseButtonDown(1)) { rightHeld=!OverInterface(point); mousePrevious=point; }
-            if(Input.GetMouseButtonUp(1)) rightHeld=false;
             if(mouseHeld && Vector2.Distance(mouseOrigin,point)>8) mouseDragged=true;
-            if(rightHeld || (mouseHeld && mouseDragged && !mouseBlocked))
+            if(mouseHeld && mouseDragged && !mouseBlocked)
                 explorer.CameraRig.Orbit((point-mousePrevious)*(180f/Mathf.Max(1,Screen.height)));
             if(Input.GetMouseButtonUp(0))
             {
@@ -104,6 +114,28 @@ namespace SolarExplorer
             if(!OverInterface(point) && Input.mouseScrollDelta.y!=0)
                 explorer.CameraRig.ZoomBy(Mathf.Exp(Input.mouseScrollDelta.y*0.1f));
             mousePrevious=point;
+        }
+
+        // A release is a click only if the entire gesture stayed within the click radius.
+        public void ProcessRightMouse(Vector2 point,bool pressed,bool released)
+        {
+            if(explorer.InteractionLocked) { rightHeld=false; return; }
+            if(pressed)
+            {
+                rightHeld=!mouseHeld && !OverInterface(point);
+                rightOrigin=rightPrevious=point;
+                rightDragged=false;
+            }
+            if(!rightHeld) return;
+            if((point-rightOrigin).sqrMagnitude>64) rightDragged=true;
+            if(rightDragged)
+            {
+                explorer.CameraRig.Orbit((point-rightPrevious)*(180f/Mathf.Max(1,Screen.height)));
+                rightPrevious=point;
+            }
+            if(!released) return;
+            rightHeld=false;
+            if(!rightDragged && !OverInterface(point)) explorer.Universe.Back();
         }
 
         private void OnApplicationFocus(bool focused)
@@ -129,13 +161,32 @@ namespace SolarExplorer
         private readonly Func<Vector2,bool> overUI;
         private readonly Action<Vector2> tap,orbit;
         private readonly Action<float> pinch;
-        private bool blocked,multiple;
+        private readonly Action back;
+        private bool blocked,multiple,pinching,tapCanceled;
+        private int contactsStarted;
+        private float firstDown;
         private int pairA=-1,pairB=-1;
         private float previousDistance;
 
-        public TouchGestures(Func<Vector2,bool> overUI,Action<Vector2> tap,Action<Vector2> orbit,Action<float> pinch)
-        { this.overUI=overUI; this.tap=tap; this.orbit=orbit; this.pinch=pinch; }
-        public void Cancel() { fingers.Clear(); blocked=multiple=false; pairA=pairB=-1; previousDistance=0; }
+        public TouchGestures(Func<Vector2,bool> overUI,Action<Vector2> tap,Action<Vector2> orbit,Action<float> pinch,Action back=null)
+        { this.overUI=overUI; this.tap=tap; this.orbit=orbit; this.pinch=pinch; this.back=back; }
+        public void Cancel()
+        {
+            fingers.Clear(); blocked=multiple=pinching=tapCanceled=false;
+            contactsStarted=0; pairA=pairB=-1; previousDistance=0;
+        }
+
+        public bool TryGetHold(float now,out Vector2 point)
+        {
+            point=default;
+            if(blocked || multiple || fingers.Count!=1 || now-firstDown<.6f) return false;
+            foreach(var finger in fingers.Values)
+            {
+                point=finger.position;
+                return !finger.dragged;
+            }
+            return false;
+        }
 
         public void Process(TouchContact[] samples,int count,float now,Vector2 size)
         {
@@ -148,26 +199,40 @@ namespace SolarExplorer
                 Finger finger;
                 if(!fingers.TryGetValue(sample.id,out finger))
                 {
+                    if(contactsStarted++==0) firstDown=now;
+                    blocked|=sample.phase!=TouchPhase.Began;
                     finger=new Finger { origin=sample.position,previous=sample.position,position=sample.position,started=now };
                     fingers.Add(sample.id,finger); blocked|=overUI(sample.position);
                 }
                 finger.previous=finger.position; finger.position=sample.position;
                 finger.dragged|=Vector2.Distance(finger.origin,finger.position)>threshold;
-                if(sample.phase==TouchPhase.Ended || sample.phase==TouchPhase.Canceled) ended.Add(sample.id);
+                tapCanceled|=finger.dragged || sample.phase==TouchPhase.Canceled;
+                if(sample.phase==TouchPhase.Ended || sample.phase==TouchPhase.Canceled)
+                {
+                    ended.Add(sample.id);
+                    tapCanceled|=overUI(sample.position);
+                }
             }
             if(fingers.Count>1) multiple=true;
             // A pinch can never become a tap when either finger is lifted.
             for(int i=0;i<count;i++)
             {
                 var sample=samples[i]; var finger=fingers[sample.id];
-                if(sample.phase==TouchPhase.Ended && !blocked && !multiple && !finger.dragged && now-finger.started<0.6f && !overUI(sample.position)) tap(sample.position);
+                if(sample.phase==TouchPhase.Ended && !blocked && !multiple && !tapCanceled && now-finger.started<0.6f) tap(sample.position);
             }
             foreach(int id in ended) fingers.Remove(id);
-            if(fingers.Count==0) { Cancel(); return; }
+            if(fingers.Count==0)
+            {
+                bool goBack=multiple && contactsStarted==2 && !blocked && !tapCanceled && !pinching && now-firstDown<.35f;
+                Cancel();
+                if(goBack) back?.Invoke();
+                return;
+            }
             if(blocked) return;
             if(fingers.Count==1)
             {
                 pairA=pairB=-1;
+                if(multiple) return;
                 foreach(var finger in fingers.Values)
                     if(finger.dragged) orbit((finger.position-finger.previous)*(180f/Mathf.Max(1,Mathf.Min(size.x,size.y))));
             }
@@ -176,7 +241,13 @@ namespace SolarExplorer
                 int a=-1,b=-1; Vector2 first=default,second=default;
                 foreach(var entry in fingers) { if(a<0) { a=entry.Key; first=entry.Value.position; } else { b=entry.Key; second=entry.Value.position; } }
                 float distance=Vector2.Distance(first,second);
-                if(pairA==a && pairB==b && previousDistance>10 && distance>10) pinch(distance/previousDistance);
+                if(pairA==a && pairB==b && previousDistance>10 && distance>10)
+                {
+                    // Accumulate small movements before zooming so a tap can tolerate finger jitter.
+                    if(!pinching && Mathf.Abs(distance-previousDistance)<threshold) return;
+                    pinching=true;
+                    pinch(distance/previousDistance);
+                }
                 pairA=a; pairB=b; previousDistance=distance;
             }
             else { pairA=pairB=-1; previousDistance=0; }

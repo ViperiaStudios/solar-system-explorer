@@ -33,6 +33,17 @@ Thumbs.db
 *.keystore
 *.p12
 *.pfx
+*.p8
+*.privatekey
+*.key
+*.pem
+*.cer
+*.mobileprovision
+*.ipa
+*.apk
+*.aab
+*.xcarchive/
+*.xcresult/
 # Local visual replacements; keep purchased vendor folders separately excluded before publishing.
 /Assets/LocalVisuals/
 /Assets/LocalVisuals.meta

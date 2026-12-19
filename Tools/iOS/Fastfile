@@ -1,0 +1,43 @@
+# Runs on Unity's Mac builder after Xcode has produced the signed IPA.
+# Credentials are supplied by the private build configuration, never this repository.
+require 'base64'
+require 'openssl'
+
+lane :upload_solar_testflight do |options|
+  key_id = ENV.fetch('SOLAR_ASC_KEY_ID')
+  issuer_id = ENV.fetch('SOLAR_ASC_ISSUER_ID')
+  encoded_key = ENV.fetch('SOLAR_ASC_PRIVATE_KEY_BASE64')
+  UI.user_error!('Unexpected Apple upload key identifier') unless key_id.match?(/\A[A-Z0-9]{10}\z/)
+  UI.user_error!('Unexpected Apple issuer identifier') unless issuer_id.match?(/\A[0-9a-f-]{36}\z/i)
+  begin
+    private_key = Base64.strict_decode64(encoded_key)
+    signing_key = OpenSSL::PKey.read(private_key)
+    UI.user_error!('Apple upload key must be an EC private key') unless signing_key.is_a?(OpenSSL::PKey::EC) && signing_key.private?
+  rescue ArgumentError, OpenSSL::PKey::PKeyError
+    UI.user_error!('Apple upload key is missing or invalid; check the private build configuration')
+  end
+  output_dir = File.expand_path(options.fetch(:output_directory))
+  packages = Dir.glob(File.join(output_dir, '**', '*.ipa')).select { |path| File.file?(path) }
+  UI.user_error!('Expected exactly one signed IPA in the Xcode output directory') unless packages.length == 1
+  identifier = get_ipa_info_plist_value(ipa: packages.first, key: 'CFBundleIdentifier')
+  UI.user_error!('Unexpected app in the build output') unless identifier == 'com.viperiastudios.solarexplorer'
+  app_id = ENV.fetch('SOLAR_ASC_APP_ID')
+  UI.user_error!('Expected the numeric App Store Connect app ID') unless app_id.match?(/\A[1-9][0-9]*\z/)
+  api_key = {
+    key_id: key_id,
+    issuer_id: issuer_id,
+    key: private_key,
+    is_key_content_base64: false,
+    in_house: false
+  }
+  upload_to_testflight(
+    api_key: api_key,
+    app_identifier: identifier,
+    apple_id: app_id,
+    ipa: packages.first,
+    skip_submission: true,
+    skip_waiting_for_build_processing: true,
+    distribute_external: false
+  )
+  UI.success('IPA uploaded. Apple processing and internal tester assignment remain separate steps.')
+end

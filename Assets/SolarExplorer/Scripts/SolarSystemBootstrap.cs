@@ -17,10 +17,16 @@ namespace SolarExplorer
         public ExplorerUI Interface { get; private set; }
         public UniverseExplorer Universe { get; private set; }
         public GameObject SolarWorld { get; private set; }
+        public SolarFlight Flight { get; private set; }
         public int SelectedIndex { get; private set; } = -1;
         public bool Paused { get; private set; }
         public bool OrbitsVisible { get; private set; } = true;
-        public bool InteractionLocked => (CameraRig!=null && CameraRig.IsTransitioning) || (Universe!=null && Universe.IsCrossing);
+        public AirlockIntro Intro { get; internal set; }
+        public ExplorerMenu Menu { get; private set; }
+        // Show the mobile controls and guide even when previewing with a mouse in the editor.
+        public static bool TouchLayout => true;
+        private ExplorerInput explorerInput;
+        public bool InteractionLocked => Intro!=null || (Menu!=null && Menu.IsOpen) || (CameraRig!=null && CameraRig.IsTransitioning) || (Universe!=null && Universe.IsCrossing);
         public int HoveredIndex => SelectedIndex>=0?-1:(uiHover>=0?uiHover:worldHover);
         public float OrbitOpacity => visuals.OrbitOpacity;
         private int uiHover=-1,worldHover=-1;
@@ -46,6 +52,7 @@ namespace SolarExplorer
             Bodies = new PlanetBody[9];
             System.Array.Copy(Planets, Bodies, Planets.Length);
             Bodies[SunIndex] = sun;
+            Flight=new SolarFlight(world,Planets);
 
             var cameraObject = new GameObject("Explorer Camera", typeof(Camera), typeof(AudioListener));
             cameraObject.transform.SetParent(transform, false);
@@ -69,7 +76,12 @@ namespace SolarExplorer
             Interface = gameObject.AddComponent<ExplorerUI>();
             Interface.Initialize(this, view);
             Universe=gameObject.AddComponent<UniverseExplorer>(); Universe.Initialize(this,view);
-            gameObject.AddComponent<ExplorerInput>().Initialize(this);
+            Menu=gameObject.AddComponent<ExplorerMenu>(); Menu.Initialize(this);
+            explorerInput=gameObject.AddComponent<ExplorerInput>();
+            explorerInput.Initialize(this);
+            gameObject.AddComponent<ExplorerMusic>();
+            Intro=AirlockIntro.Create(this);
+            Interface.RefreshInteractionState();
         }
 
         public void SelectPlanet(int index)
@@ -108,28 +120,56 @@ namespace SolarExplorer
             Interface.RefreshControls();
         }
 
+        public void Home()
+        {
+            if(InteractionLocked) return;
+            CameraRig.ResetOverviewZoom();
+            if(Universe.Active || Flight.Active) Universe.Home();
+            else Overview();
+        }
+
+        public void Cycle(int step)
+        {
+            int index=SelectedIndex<0 && step<0?SunIndex:(SelectedIndex+step+Bodies.Length)%Bodies.Length;
+            SelectPlanet(index);
+        }
+
         private void Update()
         {
-            if(Universe!=null && Universe.Active)
+            if(Menu.IsOpen)
             {
-                if(Input.GetKeyDown(KeyCode.Escape)) Universe.Back();
-                if(Input.GetKeyDown(KeyCode.Home)) Universe.Home();
-                if(Input.GetKeyDown(KeyCode.Space)) TogglePause();
+                if(Input.GetKeyDown(KeyCode.Escape)) Menu.Close();
+                worldHover=-1;
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if(Universe.View==UniverseView.LocalGroup) Menu.Open();
+                else Universe.Back();
+            }
+            if (Input.GetKeyDown(KeyCode.Home)) Home();
+            if (Input.GetKeyDown(KeyCode.Space)) TogglePause();
+            if(Universe.Active)
+            {
                 AdvanceWorldAnimation(Time.unscaledDeltaTime); worldHover=-1; return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Home)) Overview();
-            if (Input.GetKeyDown(KeyCode.Space)) TogglePause();
             for (int i=0;i<8;i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))) SelectPlanet(i);
             if (Input.GetKeyDown(KeyCode.Alpha0)) SelectPlanet(SunIndex);
-            if (Input.GetKeyDown(KeyCode.RightArrow)) SelectPlanet((SelectedIndex + 1) % Bodies.Length);
-            if (Input.GetKeyDown(KeyCode.LeftArrow)) SelectPlanet(SelectedIndex < 0 ? SunIndex : (SelectedIndex + Bodies.Length - 1) % Bodies.Length);
+            if (Input.GetKeyDown(KeyCode.RightArrow)) Cycle(1);
+            if (Input.GetKeyDown(KeyCode.LeftArrow)) Cycle(-1);
 
             AdvanceWorldAnimation(Time.unscaledDeltaTime);
             worldHover=-1;
-            if (InteractionLocked || Input.touchCount > 0 || ExplorerInput.OverInterface(Input.mousePosition)) return;
+            if (InteractionLocked) return;
+            Vector2 point=Input.mousePosition;
+            if (Input.touchCount>0)
+            {
+                if (!explorerInput.TryGetHold(out point)) return;
+            }
+            else if (!Input.mousePresent || ExplorerInput.OverInterface(point)) return;
             RaycastHit hit;
-            if (Physics.Raycast(CameraRig.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition), out hit, 1400))
+            if (Physics.Raycast(CameraRig.GetComponent<Camera>().ScreenPointToRay(point), out hit, 1400))
             {
                 var planet = hit.collider.GetComponentInParent<PlanetBody>();
                 if (planet != null)
@@ -142,6 +182,7 @@ namespace SolarExplorer
         public void AdvanceWorldAnimation(float deltaTime)
         {
             if (Paused || deltaTime <= 0) return;
+            Flight.Advance(deltaTime);
             foreach (var planet in Planets) planet.AdvanceAnimation(deltaTime);
             visuals.AdvanceAmbience(deltaTime, false);
             Universe?.AdvanceAnimation(deltaTime);
@@ -150,6 +191,7 @@ namespace SolarExplorer
         public void ToggleView()
         {
             if(InteractionLocked || (Universe!=null && Universe.Active)) return;
+            if(Flight.Active) { if(SelectedIndex>=0) Overview(); else CameraRig.ResetView(); return; }
             if (SelectedIndex >= 0) Overview();
             CameraRig.ToggleOverhead();
             Interface.RefreshControls();
@@ -169,6 +211,18 @@ namespace SolarExplorer
         {
             visuals.SetHoveredPlanet(HoveredIndex);
             visuals.SetOverviewVisibility(1-CameraRig.FocusBlend);
+            if(Flight.Active)
+            {
+                visuals.TrackSun(SolarWorld.transform.position);
+                Flight.SetVisibility(visuals.OrbitOpacity,HoveredIndex);
+            }
+        }
+        public void SetFlight(bool active)
+        {
+            if(Flight.Active==active) return;
+            Flight.SetActive(active);
+            visuals.SetFlight(active);
+            RefreshVisuals();
         }
         public void RestoreSolarOverview()
         {
@@ -179,6 +233,6 @@ namespace SolarExplorer
             CameraRig.RevealSolarSystem();
         }
         private void LateUpdate() { RefreshVisuals(); }
-        private void OnDestroy() { if (visuals != null) visuals.Dispose(); }
+        private void OnDestroy() { Flight?.Dispose(); visuals?.Dispose(); }
     }
 }

@@ -10,7 +10,9 @@ Run in Unity 6000.3.22f1 with the supplied Built-in Render Pipeline settings.
 - Stop and restart Play Mode twice; no duplicate UI, camera, or objects appear.
 - The high overview shows a large Sun left of center, eight planets, cyan elliptical orbital guides, a drifting asteroid belt, and the Milky Way. Some outer arcs extend off screen.
 - The initial camera shows all eight planets from a high angle. Top view shows them from directly above; switching back restores the high composition.
-- Try mouse drag, wheel, finger drag, and pinch in the overview: its pose must stay fixed. Select a planet and return; the chosen high/top overview is restored.
+- In the Traditional overview, use a pinch to zoom and Top View or Angled to change the angle. Verify Menu > Our Solar System resets zoom.
+- Tap with two fingers to leave a planet, then its system, then the Solar Neighborhood. A pinch, long hold, or a gesture starting on a control must never trigger a back step.
+- Open Menu on a planet and on the galaxy map. Confirm the view behind it ignores taps. Check Previous World, Next World, Our Solar System and Quit cancellation. On Android confirm Quit sends the app into the background and suspends music. On iOS verify How to Exit and the system Home gesture.
 
 ## Selection and camera
 
@@ -54,7 +56,7 @@ These require a physical device; simulated editor checks do not replace them.
 - Drag a world with one finger; spread/pinch two fingers to zoom. Lifting either finger never selects a different world. A third finger does not cause a zoom jump.
 - Start a one-finger drag directly on each selected world while the camera is still approaching it. The angle must remain unchanged. The held finger must stay ignored even after arrival until lifted. Start a new gesture after arrival and confirm rotation works, then reset.
 - Watch individual Sun prominences for six seconds. They should visibly rise, ripple, fade away, and reappear elsewhere, with traveling bright plasma. They must not remain as fixed wire loops. Pause deliberately freezes them.
-- Pinch out to the default focus distance; continue pinching to confirm the limit. Rotate and zoom in, then tap Reset View to restore the original framing. Tap X to return to the fixed overview; input stays locked during that return flight.
+- Pinch out to the default focus distance; continue pinching to confirm the limit. Rotate and zoom in, then tap Reset View to restore the original framing. Tap X to return to the overview; input stays locked during that return flight.
 - Swipe each article all the way down. The NASA button appears only at the bottom and opens the matching source page. Confirm the camera stays still throughout scrolling, including touches that begin on the panel and move outside it.
 - Swipe the navigation strip to reach Neptune and back to the Sun. Dragging the strip must not activate an intervening planet button.
 - Confirm every header control responds to touch, and that article text remains readable without zooming the screen.
