@@ -130,7 +130,7 @@ namespace SolarExplorer
             if(IsTransitioning || (system!=null && system.InteractionLocked) || (!MapMode && Target==null && !system.Flight.Active)) return;
             if (ratio <= 0 || float.IsNaN(ratio) || float.IsInfinity(ratio)) return;
             bool wide=MapMode?!mapPlanet:Target==null;
-            zoom=Mathf.Clamp(zoom/ratio,wide?.55f:.35f,wide?1.6f:1);
+            zoom=Mathf.Clamp(zoom/ratio,wide?.55f:.35f,wide?1.6f:1.3f);
         }
 
         public void BeginScaleDeparture()

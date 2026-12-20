@@ -20,7 +20,7 @@ Run in Unity 6000.3.22f1 with the supplied Built-in Render Pipeline settings.
 - Select Earth, then try selecting Saturn and Mercury during travel. Earth must remain the destination. After arrival, selecting Saturn starts a new locked flight; subsequent input must again be ignored until arrival.
 - Press 1 through 8 and both arrow keys. Press 0 to select the Sun. Left arrow from overview selects the Sun; right arrow from overview selects Mercury.
 - Each selected planet is visible to the left of the panel. Saturn's rings fit at the default zoom.
-- Select Saturn from the overview. Its sunlit globe and complete rings should fill the viewing area noticeably more than before. Confirm the oblate shape, cloud bands, bright and dark ring divisions, and planetary shadow. Pinch or scroll closer to inspect it; zoom back out to its new default view, and use Reset View to restore the angle. Repeat in phone and tablet portrait/landscape.
+- Select Saturn from the overview. Confirm the oblate shape, cloud bands, bright and dark ring divisions, and planetary shadow. Zoom in to inspect it, pull back past its starting distance, and use Reset View to restore the original framing. Repeat in phone and tablet portrait and landscape.
 - Right-drag to orbit, including above and below the planet, and test both scroll zoom limits.
 - Press Esc and Home after arriving at a focused view to return to the overview. During approach, return, or travel between worlds, these keys and all other input must be ignored. Controls resume after arrival.
 - Resize between 1440 × 900, 1920 × 1080, and 1024 × 640. Planets fit the overview; navigation and panel content remain usable.
@@ -56,7 +56,7 @@ These require a physical device; simulated editor checks do not replace them.
 - Drag a world with one finger; spread/pinch two fingers to zoom. Lifting either finger never selects a different world. A third finger does not cause a zoom jump.
 - Start a one-finger drag directly on each selected world while the camera is still approaching it. The angle must remain unchanged. The held finger must stay ignored even after arrival until lifted. Start a new gesture after arrival and confirm rotation works, then reset.
 - Watch individual Sun prominences for six seconds. They should visibly rise, ripple, fade away, and reappear elsewhere, with traveling bright plasma. They must not remain as fixed wire loops. Pause deliberately freezes them.
-- Pinch out to the default focus distance; continue pinching to confirm the limit. Rotate and zoom in, then tap Reset View to restore the original framing. Tap X to return to the overview; input stays locked during that return flight.
+- Pinch two fingers together until the camera is 30% farther back than its starting position. Confirm the planet stays selected. Rotate and zoom in, then tap Reset View to restore the original framing. Tap X to return to the overview and check that input stays locked during that return flight.
 - Swipe each article all the way down. The NASA button appears only at the bottom and opens the matching source page. Confirm the camera stays still throughout scrolling, including touches that begin on the panel and move outside it.
 - Swipe the navigation strip to reach Neptune and back to the Sun. Dragging the strip must not activate an intervening planet button.
 - Confirm every header control responds to touch, and that article text remains readable without zooming the screen.
@@ -74,7 +74,8 @@ Run **Solar Explorer > Run Universe Checks and Previews** for the automated seve
 - Open Local Group and select all five galaxies, using both the scene and navigation strip. The dwarf galaxies must have soft edges without visible square planes. X/Up returns to the Local Group; Home restores the original Solar System.
 - From the Milky Way, tap Solar Neighborhood. All three star destinations open correctly. The Solar System destination restores the original scene and its previous overview angle.
 - Open TRAPPIST-1, select its star and all seven planets, and switch between them. Open Proxima Centauri and Proxima b. Every article title and fact block matches its selection. Exoplanet artwork is clearly identified as artistic.
-- Drag and pinch each focused exoplanet; zoom-out stops at its initial arrival distance. Reset restores its starting angle and distance. The persistent X returns to the system overview; orbital guides disappear in close-ups and return with the overview.
+- In a signed iOS build, use Zoom Out from our Solar System. Check that all three stars appear. Tap each neighboring star and verify that its planets appear. Open the Milky Way and use Zoom Out to reach all five nearby galaxies.
+- Drag and pinch each focused exoplanet. The camera can pull back to 130% of its starting distance. Reset restores its starting angle and distance. The persistent X returns to the system overview. Orbital guides disappear in close-ups and return with the overview.
 - Tap another visible body while focused. Use the destination strip when another body is off screen. A drag or pinch must never become a selection on finger release.
 - On every level, scroll to the final NASA button. Article gestures must not rotate the map. Inspect header controls, X, and navigation at all four phone/tablet orientations and actual safe areas.
 - Pause/resume stars and planet spin. Switch Smooth/Instant and navigate between scales. Instant transitions must leave no black curtain or stuck input lock.

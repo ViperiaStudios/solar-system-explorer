@@ -17,7 +17,7 @@ See the [portrait view](Documentation/mobile-portrait.png) and [open menu](Docum
 | Visit a planet, star, system or galaxy | Tap the object, a floating name or its destination in the bottom row. Swipe that row sideways for more choices. |
 | Preview a planet | Rest one finger on a planet in our Solar System for a moment to highlight it. Lift without opening an article. |
 | Rotate | Drag one finger on a selected world, a map or the Modern view. In the Traditional overview, use Top View or Angled to change perspective. |
-| Zoom | Spread two fingers to move closer. Pinch to move away. Start on the sky or the object, clear of buttons and articles. Zoom stops at a safe distance. |
+| Zoom | Spread two fingers to move closer. Pinch them together to pull back up to 30% beyond a planet's starting distance. Start on the sky or the object, clear of buttons and articles. |
 | Step out one level | Briefly touch the view with two fingers together, then lift both without sliding. Zoom Out and the article's X do the same thing where available. Android Back also steps out. |
 | Go home | Open Menu at the top left, then tap Our Solar System. |
 | Cycle through our planets and Sun | Open Menu and tap Previous World or Next World. The bottom row is a shortcut to any specific world. |

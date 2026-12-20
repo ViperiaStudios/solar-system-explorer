@@ -105,7 +105,8 @@ namespace SolarExplorer.Editor
                 Vector3 initial=rig.transform.position; Quaternion initialRotation=rig.transform.rotation;
                 rig.Orbit(new Vector2(35,12)); rig.ZoomBy(2); rig.AdvanceMotion(1);
                 Require(Vector3.Distance(initial,rig.transform.position)>1 && rig.Zoom<1,"Focused world must support orbit and zoom.");
-                rig.ZoomBy(0.001f); Require(rig.Zoom==1,"Zooming out must stop at the initial focus distance.");
+                rig.Pinch(0.001f); rig.AdvanceMotion(1);
+                Require(rig.Zoom==1.3f && explorer.SelectedIndex==i,"Pinching out must allow 30% more distance without leaving the selected body.");
                 rig.ZoomBy(10000); Require(Mathf.Abs(rig.Zoom-0.35f)<0.001f,"Zooming in must stop before entering the body.");
                 ui.ResetButton.onClick.Invoke(); rig.AdvanceMotion(1);
                 Require(Vector3.Distance(initial,rig.transform.position)<0.01f && Quaternion.Angle(initialRotation,rig.transform.rotation)<0.01f,"Reset must restore both initial focus angle and distance.");

@@ -44,7 +44,7 @@ Use the **Built-in Render Pipeline** already implied by this project. The includ
 - Drag to change the tracking angle, pinch or scroll to adjust the distance, and choose **Reset View** to restore the camera. **Orbits** toggles the trails. **Pause** stops the flight, planets and solar activity together. Select a planet to follow it and tap **Follow Sun** to resume tracking the Sun.
 - **Tap / click:** select the Sun, a planet, its label, or a navigation button. Selecting another visible body works while already focused on one.
 - Drag one finger to orbit the selected world once the camera has arrived. Pinch to zoom even in the Traditional overview. Its angle changes using Top View or Angled.
-- **Pinch / mouse wheel over space:** zoom. In a focused view, zooming out stops at the initial viewing distance; zooming in has a safety limit.
+- **Pinch / mouse wheel over space** to zoom. When viewing a planet or star, you can pull back to 130% of the starting distance. **Reset View** restores the starting angle and distance.
 - **Reset View:** smoothly restore the selected world's original angle and distance.
 - Tap with two fingers over space, or select **Zoom Out** to step back from a planet or star to its system, then to the Solar Neighborhood and finally to Nearby Galaxies. The article's **X** takes the same step back.
 - Use **Menu > Our Solar System** to return home. **Previous World** and **Next World** cycle through the Sun and planets while exploring our system.
@@ -143,7 +143,7 @@ Validation is run in a temporary copy so the user's working Editor can remain op
 
 **Passed in Unity 6000.3.22f1 on October 8, 2026:** all seven layouts and their nine articles, nine selection rays per layout, all 72 directed camera routes, gesture and UI checks, animation/pause checks, and shader compilation. A separate Sun render check changed only the plasma clock while holding sphere rotation fixed and measured over 90,000 visibly changed pixels, confirming surface activity beyond simple spin. **Solar Explorer > Render Sun Activity Preview** captures six seconds of that live effect into `Logs/Previews/SolarMotion`.
 
-Saturn's framing checks verify that the complete rings fit clear of the information panel, the globe has a larger default view, inspection zoom visibly moves closer, and zoom-out stops at the initial focus distance. The scene checks also save `saturn-detail-*.png` previews at an additional 1.65× zoom.
+Saturn's framing checks verify that the complete rings fit clear of the information panel, inspection zoom visibly moves closer, the camera can pull back 30% farther, and reset restores the original view. The scene checks also save `saturn-detail-*.png` previews at an additional 1.65× zoom.
 
 ![Selectable Sun and its article](Documentation/sun.png)
 

@@ -335,8 +335,9 @@ namespace SolarExplorer.Editor
             rig.ZoomBy(1.65f); rig.AdvanceMotion(1);
             Require(Vector3.Distance(camera.transform.position,saturn.transform.position)<originalDistance*0.63f,"Saturn's inspection zoom must visibly move closer.");
             rig.ZoomBy(0.001f); rig.AdvanceMotion(1);
-            Require(rig.Zoom==1 && Vector3.Distance(initial,camera.transform.position)<0.02f,"Saturn zoom-out must return to, and stop at, its closer default view.");
+            Require(Mathf.Abs(Vector3.Distance(camera.transform.position,saturn.transform.position)/originalDistance-1.3f)<.01f,"Saturn zoom-out must allow 30% more distance.");
             rig.ResetView(); rig.Snap();
+            Require(Vector3.Distance(initial,camera.transform.position)<0.02f,"Reset must restore Saturn's original framing.");
             // The provider's 8k_saturn filename contains a 4096-wide source image.
             Require(Resources.Load<Texture2D>("Textures/8k_saturn").width>=4096,"Saturn must keep its full-resolution surface map.");
             Require(Resources.Load<Texture2D>("Textures/8k_saturn_ring_alpha").width>=LargeMapWidth,"Saturn must keep its detailed ring profile.");

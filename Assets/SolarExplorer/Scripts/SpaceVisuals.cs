@@ -138,19 +138,34 @@ namespace SolarExplorer
             }, 8);
             var body = sun.AddComponent<PlanetBody>();
             body.Initialize(data, SolarSystemBootstrap.SunIndex, sun.transform);
-            var glow = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            sunGlow = glow;
-            glow.name = "Solar corona"; glow.transform.SetParent(parent, false);
-            glow.transform.localScale = Vector3.one * SolarLayout.SunRadius * 8;
-            Object.Destroy(glow.GetComponent<Collider>());
             var glowMaterial = new Material(Resources.Load<Shader>("SunGlow"));
             owned.Add(glowMaterial);
-            glow.GetComponent<Renderer>().sharedMaterial = glowMaterial;
+            sunGlow = CreateCorona("Solar corona", parent, SolarLayout.SunRadius, glowMaterial, owned);
             var activityRoot = new GameObject("Solar activity"); activityRoot.transform.SetParent(parent, false);
             solarActivity = activityRoot.AddComponent<SolarActivity>();
             var filament = new Material(Resources.Load<Shader>("SolarFilament")); owned.Add(filament);
             solarActivity.Initialize(filament);
             return body;
+        }
+
+        // The billboard is visual only. iOS can strip the MeshCollider on a primitive
+        // quad, and only the sphere underneath should ever receive taps.
+        internal static GameObject CreateCorona(string name, Transform parent, float radius, Material material, List<Object> owned)
+        {
+            var mesh = new Mesh
+            {
+                name = name,
+                vertices = new[] { new Vector3(-.5f,-.5f), new Vector3(.5f,-.5f), new Vector3(.5f,.5f), new Vector3(-.5f,.5f) },
+                uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
+                triangles = new[] { 0, 2, 1, 0, 3, 2 }
+            };
+            owned.Add(mesh);
+            var glow = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            glow.transform.SetParent(parent, false);
+            glow.transform.localScale = Vector3.one * radius * 8;
+            glow.GetComponent<MeshFilter>().sharedMesh = mesh;
+            glow.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return glow;
         }
 
         public void CreateOrbit(float radius, Color accent, Transform parent)

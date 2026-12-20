@@ -143,19 +143,24 @@ namespace SolarExplorer
                 ?"MAPS: SOLAR SYSTEM SCOPE / SKY: ESO/S. Brunier · CC BY 4.0":"ILLUSTRATED ATLAS / SIZES AND SPACING ADJUSTED";
             string next=explorer.View==UniverseView.Planet?"SYSTEM OVERVIEW":
                 explorer.View==UniverseView.StarSystem?"SOLAR NEIGHBORHOOD":"NEARBY GALAXIES";
-            touchHint=widest?"TAP A GALAXY TO EXPLORE":"PINCH TO ZOOM  /  ZOOM OUT FOR "+next;
+            touchHint=widest?"TAP A GALAXY TO EXPLORE":
+                explorer.View==UniverseView.Neighborhood?"TAP A STAR TO SEE ITS PLANETS  /  ZOOM OUT FOR GALAXIES":
+                "PINCH TO ZOOM  /  TAP ZOOM OUT FOR "+next;
             mouseHint=widest?"CLICK A GALAXY TO EXPLORE  /  DRAG TO ROTATE":"DRAG TO ROTATE  /  RIGHT-CLICK FOR "+next;
             foreach(var marker in markers) if(marker.Value!=null) { marker.Value.gameObject.SetActive(false); marker.Value.SetParent(null); Destroy(marker.Value.gameObject); }
             markers.Clear();
             if(explorer.CurrentScene!=null) foreach(var target in explorer.CurrentScene.Targets)
             {
                 string id=target.Id; string title=explorer.LabelFor(id);
+                bool cloud=id=="large-magellanic-cloud" || id=="small-magellanic-cloud";
+                if(cloud) title=title.Replace(' ','\n');
                 if(explorer.InStarSystem) title=title.Replace("TRAPPIST-1 ","").Replace("PROXIMA CENTAURI B","PROXIMA B");
                 var label=Control(title,root,()=>explorer.Select(id));
                 label.targetGraphic.raycastTarget=false;
                 label.GetComponentInChildren<Text>().fontSize=title.Length>19?11:13;
                 var panel=label.GetComponent<HudPanel>(); panel.color=new Color(0.012f,0.043f,0.065f,0.38f); panel.Border=new Color(0.3f,0.8f,1,0.24f);
-                var rect=label.GetComponent<RectTransform>(); rect.anchorMin=rect.anchorMax=Vector2.one*0.5f; rect.sizeDelta=new Vector2(Mathf.Clamp(title.Length*7+20,44,184),44); rect.SetSiblingIndex(1);
+                var rect=label.GetComponent<RectTransform>(); rect.anchorMin=rect.anchorMax=Vector2.one*0.5f;
+                rect.sizeDelta=new Vector2(cloud?78:Mathf.Clamp(title.Length*7+20,44,184),44); rect.SetSiblingIndex(1);
                 markers.Add(new KeyValuePair<AtlasTarget,RectTransform>(target,rect));
             }
             UnityEngine.Canvas.ForceUpdateCanvases(); LayoutRebuilder.ForceRebuildLayoutImmediate(facts); LayoutRebuilder.ForceRebuildLayoutImmediate(navContent);
@@ -245,8 +250,8 @@ namespace SolarExplorer
             Rect r=root.rect;
             Rect area=Rect.MinMaxRect(r.xMin+4,Portrait?r.yMin+r.height*.49f+4:r.yMin+114,
                 Portrait?r.xMax-4:r.xMin+r.width*.68f-4,r.yMax-(Portrait?145:78));
-            bool showBodies=explorer.InStarSystem || explorer.View==UniverseView.Neighborhood;
-            float projection=showBodies?r.height/(2*safeViewport.height*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f)):0;
+            // Labels receive taps first, so keep them clear of galaxies and beacons too.
+            float projection=r.height/(2*safeViewport.height*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f));
             projected.Clear();
             foreach(var pair in markers)
             {
@@ -263,10 +268,16 @@ namespace SolarExplorer
                 {
                     // Keep labels out of the dock and off other planets on narrow displays.
                     float gap=7+p.z;
+                    // Place galaxy names toward the outside of the map first. This
+                    // keeps the two Clouds' names from sitting between their disks.
+                    bool galaxies=explorer.View==UniverseView.LocalGroup;
+                    Vector2 outward=center.x<area.center.x?Vector2.left:Vector2.right;
                     for(int side=0;side<4;side++)
                     {
-                        Vector2 axis=side==0?Vector2.down:side==1?Vector2.up:side==2?Vector2.right:Vector2.left;
-                        Vector2 point=center+axis*(gap+(side<2?size.y:size.x)*.5f);
+                        Vector2 axis=galaxies
+                            ? (side==0?outward:side==1?Vector2.down:side==2?Vector2.up:-outward)
+                            : (side==0?Vector2.down:side==1?Vector2.up:side==2?Vector2.right:Vector2.left);
+                        Vector2 point=center+axis*(gap+(axis.x==0?size.y:size.x)*.5f);
                         if(!LabelFits(new Rect(point-size*.5f,size),i,area)) continue;
                         pair.Value.anchoredPosition=point; visible=true; break;
                     }

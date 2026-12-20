@@ -194,10 +194,8 @@ namespace SolarExplorer
             if(star)
             {
                 material.SetTexture("_MainTex",Resources.Load<Texture2D>("Textures/8k_sun"));
-                var glow=GameObject.CreatePrimitive(PrimitiveType.Quad); glow.name="Stellar corona";
-                glow.transform.SetParent(root.transform,false); glow.transform.localScale=Vector3.one*radius*8;
-                var collider=glow.GetComponent<Collider>(); collider.enabled=false; Object.Destroy(collider);
-                var corona=Material("SunGlow"); glow.GetComponent<Renderer>().sharedMaterial=corona; ambient.Add(corona);
+                var corona=Material("SunGlow"); ambient.Add(corona);
+                SpaceVisuals.CreateCorona("Stellar corona",root.transform,radius,corona,owned);
             }
             else
             {

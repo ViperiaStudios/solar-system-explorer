@@ -80,7 +80,7 @@ namespace SolarExplorer.Editor
                 Require(atlas.View==UniverseView.MilkyWay,"Milky Way must open the galaxy, not our Solar System.");
                 atlas.UI.PrimaryButton.onClick.Invoke(); Settle();
                 Require(atlas.View==UniverseView.Neighborhood,"The Milky Way must lead back to the Solar Neighborhood.");
-                atlas.OpenSystem("trappist-1"); Settle();
+                TapTarget("trappist-1"); Settle();
                 Require(atlas.CurrentScene.Targets.Count==8 && atlas.InStarSystem,"TRAPPIST-1 must contain its star and seven planets.");
                 CheckSystemArt(); CheckUI(safe); Capture(folder,"trappist-system",dimensions.x);
                 atlas.UI.NavigationButtons[0].onClick.Invoke(); Settle();
@@ -103,12 +103,16 @@ namespace SolarExplorer.Editor
                 atlas.UI.CloseButton.onClick.Invoke(); Settle();
                 Require(atlas.View==UniverseView.StarSystem,"The planet X must return to its system.");
                 foreach(var guide in atlas.CurrentScene.OrbitGuides) Require(guide.enabled,"System overview must restore its orbital guides.");
-                var first=atlas.CurrentScene.Targets[1]; Physics.SyncTransforms(); atlas.SelectAt(cameraView.WorldToScreenPoint(first.transform.position)); Settle();
-                Require(atlas.SelectedId==first.Id,"A rendered exoplanet must be selectable directly.");
-                atlas.Back(); Settle(); atlas.Back(); Settle();
+                foreach(var planet in atlas.Catalog.systems[0].planets)
+                {
+                    TapTarget(planet.article.id); Settle();
+                    Require(atlas.SelectedId==planet.article.id,"A tap must select "+planet.article.id+" at "+dimensions);
+                    atlas.Back(); Settle();
+                }
+                atlas.Back(); Settle();
                 Require(atlas.View==UniverseView.Neighborhood,"Back must restore the neighborhood.");
-                atlas.OpenSystem("proxima-centauri"); Settle(); CheckSystemArt(); Capture(folder,"proxima-system",dimensions.x);
-                atlas.Select("proxima-b"); Settle(); TestTouch();
+                TapTarget("proxima-centauri"); Settle(); CheckSystemArt(); Capture(folder,"proxima-system",dimensions.x);
+                TapTarget("proxima-b"); Settle(); TestTouch();
                 Capture(folder,"proxima-b",dimensions.x);
                 TestPause(); RightClick(); Settle();
                 Require(atlas.View==UniverseView.StarSystem && atlas.SystemId=="proxima-centauri","Right-click must stay in Proxima Centauri.");
@@ -118,12 +122,12 @@ namespace SolarExplorer.Editor
                 atlas.Home(); Settle();
                 Require(atlas.View==UniverseView.SolarSystem && owner.SolarWorld.activeSelf && !owner.CameraRig.MapMode && !atlas.UI.Canvas.gameObject.activeSelf,"Home must fully restore the original Solar System.");
                 Require(Vector3.Distance(solarHome,cameraView.transform.position)<0.02f,"Home must restore the original solar overview framing.");
-                atlas.OpenMilkyWay(); Settle(); atlas.OpenLocalGroup(); Settle();
-                Require(atlas.CurrentScene.Targets.Count==5,"Local Group must expose five galaxies.");
+                atlas.OpenMilkyWay(); Settle(); atlas.UI.BackButton.onClick.Invoke(); Settle();
+                Require(atlas.View==UniverseView.LocalGroup && atlas.CurrentScene.Targets.Count==5,"Zoom Out from Milky Way must expose five nearby galaxies.");
                 CheckUI(safe); Capture(folder,"local-group",dimensions.x);
                 foreach(var galaxy in atlas.Catalog.galaxies)
                 {
-                    atlas.OpenGalaxy(galaxy.id); Settle(); Require(atlas.SelectedId==galaxy.id,"Each galaxy must open its own article.");
+                    TapTarget(galaxy.id); Settle(); Require(atlas.SelectedId==galaxy.id,"Tap on "+galaxy.id+" opened "+atlas.SelectedId+" at "+dimensions);
                     if(galaxy.id=="andromeda" || galaxy.id=="large-magellanic-cloud") Capture(folder,galaxy.id,dimensions.x);
                     atlas.Back(); Settle(); Require(atlas.View==UniverseView.LocalGroup,"A galaxy's X/up action must return to the Local Group.");
                 }
@@ -139,6 +143,18 @@ namespace SolarExplorer.Editor
             var input=owner.GetComponent<ExplorerInput>(); var point=Vector2.Scale(owner.CameraRig.FocusViewport,new Vector2(target.width,target.height));
             input.ProcessRightMouse(point,true,false);
             input.ProcessRightMouse(point+Vector2.one,false,true);
+        }
+        private void TapTarget(string id)
+        {
+            var body=atlas.CurrentScene.Targets.Find(t=>t.Id==id);
+            var input=owner.GetComponent<ExplorerInput>();
+            var size=new Vector2(target.width,target.height);
+            Vector2 point=cameraView.WorldToScreenPoint(body.transform.position);
+            Require(new Rect(Vector2.zero,size).Contains(point) && !ExplorerInput.OverInterface(point),id+" must be clear of the interface at "+size);
+            input.ProcessTouches(Array.Empty<TouchContact>(),0,0,size);
+            input.ProcessTouches(new[]{new TouchContact(0,point,TouchPhase.Began)},1,.01f,size);
+            input.ProcessTouches(new[]{new TouchContact(0,point,TouchPhase.Ended)},1,.12f,size);
+            Require(atlas.IsCrossing || atlas.SelectedId==id,"Missed tap on "+id+" at "+size);
         }
         private void CheckSystemArt()
         {
@@ -171,7 +187,24 @@ namespace SolarExplorer.Editor
             owner.SelectPlanet(2); Settle();
             TapBack(); Require(owner.SelectedIndex==-1 && !atlas.Active,"Two-finger Back should leave Earth.");
             TapBack(); Require(atlas.View==UniverseView.Neighborhood,"Two-finger Back should open the neighborhood.");
+            Require(atlas.CurrentScene.Targets.Count==3,"The neighborhood needs all three stars.");
+            foreach(var star in atlas.CurrentScene.Targets)
+            {
+                var glow=star.transform.Find("Stellar corona");
+                Require(glow && glow.GetComponent<MeshFilter>().sharedMesh && !glow.GetComponent<Collider>(),"Stellar glow must render without a physics component.");
+                Require(star.SpinningSurface.GetComponent<SphereCollider>().enabled,"The star itself must remain selectable.");
+            }
             TapBack(); Require(atlas.View==UniverseView.LocalGroup,"Two-finger Back should skip directly to nearby galaxies.");
+            atlas.OpenMilkyWay(); Settle();
+            atlas.UI.PrimaryButton.onClick.Invoke(); Settle();
+            TapTarget("solar"); Settle();
+            Require(!atlas.Active && owner.SolarWorld.activeSelf,"Tapping our Sun in the neighborhood must restore our Solar System.");
+            var zoomOut=Array.Find(owner.Interface.Canvas.GetComponentsInChildren<Button>(),button=>button.name=="ZOOM OUT");
+            Require(zoomOut && zoomOut.IsInteractable(),"Solar overview should have a working Zoom Out button.");
+            zoomOut.onClick.Invoke(); Settle();
+            Require(atlas.View==UniverseView.Neighborhood,"Zoom Out from our Solar System must show all three stars.");
+            atlas.UI.BackButton.onClick.Invoke(); Settle();
+            Require(atlas.View==UniverseView.LocalGroup,"Zoom Out from the neighborhood must reach nearby galaxies.");
             var menu=Array.Find(atlas.UI.Canvas.GetComponentsInChildren<Button>(),button=>button.name=="MENU");
             Require(menu && menu.IsInteractable(),"The widest map must still have a Menu button.");
             menu.onClick.Invoke();
@@ -241,8 +274,13 @@ namespace SolarExplorer.Editor
             input.ProcessTouches(new[]{new TouchContact(0,center-Vector2.right*40,TouchPhase.Moved),new TouchContact(1,center+Vector2.right*40,TouchPhase.Moved)},2,2.2f,size);
             input.ProcessTouches(Array.Empty<TouchContact>(),0,2.3f,size);
             Require(rig.Zoom<0.6f,"Two fingers must zoom into an exoplanet.");
-            rig.ZoomBy(0.001f); Require(rig.Zoom==1,"Exoplanet zoom-out must stop at the arrival distance.");
+            input.ProcessTouches(new[]{new TouchContact(0,center-Vector2.right*50,TouchPhase.Began),new TouchContact(1,center+Vector2.right*50,TouchPhase.Began)},2,3,size);
+            input.ProcessTouches(new[]{new TouchContact(0,center-Vector2.right*15,TouchPhase.Moved),new TouchContact(1,center+Vector2.right*15,TouchPhase.Moved)},2,3.2f,size);
+            input.ProcessTouches(Array.Empty<TouchContact>(),0,3.3f,size);
+            rig.AdvanceMotion(1);
+            Require(rig.Zoom==1.3f && atlas.View==UniverseView.Planet,"Pinching together should move beyond the arrival distance while staying on the exoplanet.");
             rig.ResetView(); Settle();
+            Require(rig.Zoom==1,"Reset must restore the original exoplanet distance.");
         }
         private void CheckUI(Rect safe)
         {
